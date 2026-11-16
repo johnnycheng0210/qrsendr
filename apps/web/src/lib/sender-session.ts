@@ -13,7 +13,7 @@ import {
   type SenderState,
 } from "@pc-drop/protocol";
 import { loadConfig } from "./config.ts";
-import { PeerLink, randomId, type PeerState } from "./peer.ts";
+import { PeerLink, watchPath, type PathInfo, randomId, type PeerState } from "./peer.ts";
 import { deviceName, guestRoom } from "./persist.ts";
 import { SignalingClient, signalingUrl, type SignalingStatus } from "./signaling.ts";
 import { Store } from "./store.ts";
@@ -24,6 +24,8 @@ export interface SenderSnapshot {
   phase: SenderPhase;
   signaling: SignalingStatus;
   error: string | null;
+  /** Route of the direct connection, while connected. */
+  path: PathInfo | null;
   transfer: {
     transferId: string;
     files: { id: number; name: string; size: number; type: string }[];
@@ -59,9 +61,10 @@ export class SenderSession extends Store<SenderSnapshot> {
   private nudgeTimer: ReturnType<typeof setTimeout> | null = null;
   private resumeTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
+  private stopPathWatch: (() => void) | null = null;
 
   constructor(private readonly roomId: string) {
-    super({ phase: "joining", signaling: "connecting", error: null, transfer: null });
+    super({ phase: "joining", signaling: "connecting", error: null, path: null, transfer: null });
   }
 
   async start(): Promise<void> {
@@ -121,9 +124,13 @@ export class SenderSession extends Store<SenderSnapshot> {
     window.addEventListener("online", this.onVisibility);
   }
 
+  /** The files of the last transfer, so a failed one can be sent again. */
+  private lastFiles: File[] = [];
+
   /** Send `files` to the PC (it will be asked to accept first). */
   send(files: File[]): void {
     if (files.length === 0 || (this.sender && !this.sender.isFinished)) return;
+    this.lastFiles = files;
     const sources = files.map((file, i) => fileSource(i, file));
     const sender = new TransferSender({
       transferId: randomId(),
@@ -157,6 +164,13 @@ export class SenderSession extends Store<SenderSnapshot> {
     this.sender?.cancel();
   }
 
+  /** Send the last batch again (after it failed or the connection broke). */
+  retry(): void {
+    if (this.lastFiles.length === 0 || (this.sender && !this.sender.isFinished)) return;
+    this.sender = null;
+    this.send(this.lastFiles);
+  }
+
   /** Unpair from the PC on purpose. It goes back to showing a fresh QR code. */
   disconnect(): void {
     this.signaling?.send({ kind: "bye" });
@@ -187,6 +201,7 @@ export class SenderSession extends Store<SenderSnapshot> {
 
   dispose(): void {
     this.disposed = true;
+    this.stopPathWatch?.();
     this.clearNudge();
     this.clearResumeWait();
     document.removeEventListener("visibilitychange", this.onVisibility);
@@ -246,8 +261,15 @@ export class SenderSession extends Store<SenderSnapshot> {
 
   private onPeerState(state: PeerState): void {
     const phase = this.getSnapshot().phase;
-    if (state === "connected") this.set({ phase: "connected", error: null });
-    else if (state === "blocked") this.set({ phase: "blocked" });
+    this.stopPathWatch?.();
+    this.stopPathWatch = null;
+    if (state === "connected") {
+      this.set({ phase: "connected", error: null });
+      this.stopPathWatch = watchPath(() => this.peer, (path) => this.set({ path }));
+      return;
+    }
+    this.set({ path: null });
+    if (state === "blocked") this.set({ phase: "blocked" });
     else if (state === "disconnected" && phase !== "ended" && phase !== "joining") this.set({ phase: "reconnecting" });
   }
 

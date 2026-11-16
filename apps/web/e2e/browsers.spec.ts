@@ -22,7 +22,7 @@ test.describe("other PC browsers", () => {
       // No folder picker in Firefox: a single "Accept and download" button.
       await expect(pc.getByTestId("accept-folder")).toHaveCount(0);
       await pc.getByTestId("accept-download").click();
-      await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 2 files to your Downloads");
+      await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 2 files");
       await expect.poll(() => downloads.length).toBe(2);
       for (const download of downloads) {
         const file = sent.find((f) => f.name === download.suggestedFilename());

@@ -2,51 +2,92 @@ import { useEffect, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
 import { formatBytes, formatDuration, formatRate } from "../lib/format.ts";
 import type { LiveProgress } from "../lib/hooks.ts";
+import type { PathInfo } from "../lib/peer.ts";
+import { fileIconFor } from "./icons.tsx";
 
-export function Shell({ children, subtitle }: { children: ReactNode; subtitle?: string }) {
+export function Shell({ children, status, action }: { children: ReactNode; status?: ReactNode; action?: ReactNode }) {
   return (
     <div className="shell">
-      <header className="brand">
-        <img src="/icon.svg" alt="" width={28} height={28} />
-        <span>PC Drop</span>
-        {subtitle && <span className="brand-sub">{subtitle}</span>}
+      <header className="top">
+        <span className="brand">
+          <img src="/icon.svg" alt="" width={22} height={22} />
+          PC Drop
+        </span>
+        {action}
       </header>
-      <main>{children}</main>
+      <main>
+        {status && <div className="status-row">{status}</div>}
+        {children}
+      </main>
     </div>
   );
 }
 
-export function Card({ children, tone, testId }: { children: ReactNode; tone?: "error" | "success" | "warn"; testId?: string }) {
+interface CardProps {
+  children: ReactNode;
+  tone?: "error" | "warn";
+  testId?: string;
+  center?: boolean;
+}
+
+/** A panel that fades/slides in when it mounts (give it a `key` to replay on state changes). */
+export function Card({ children, tone, testId, center }: CardProps) {
   return (
-    <section className={`card${tone ? ` card-${tone}` : ""}`} data-testid={testId}>
+    <section className={["card", tone && `card-${tone}`, center && "center"].filter(Boolean).join(" ")} data-testid={testId}>
       {children}
     </section>
   );
 }
 
-export function Spinner({ label }: { label: string }) {
+export function Hero({ icon, title, sub }: { icon?: ReactNode; title: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="spinner-row" role="status">
-      <span className="spinner" aria-hidden />
-      <span>{label}</span>
+    <div className="hero">
+      {icon && <div className="hero-icon">{icon}</div>}
+      <h1>{title}</h1>
+      {sub && <p className="muted">{sub}</p>}
     </div>
   );
 }
 
-export function StatusPill({ status, children }: { status: "ok" | "busy" | "bad"; children: ReactNode }) {
+export function Spinner({ label }: { label?: string }) {
   return (
-    <span className={`pill pill-${status}`} data-testid="status">
+    <div className="spinner-row" role="status">
+      <span className="spinner" aria-hidden />
+      {label && <span>{label}</span>}
+    </div>
+  );
+}
+
+const PATH_LABEL: Record<PathInfo["kind"], string> = {
+  lan: "Same network",
+  internet: "Different networks",
+  relay: "Relayed",
+  unknown: "",
+};
+
+/** "● Connected to iPhone · Same network · 4 ms" */
+export function ConnectionPill({ label, path, busy }: { label: string; path?: PathInfo | null; busy?: boolean }) {
+  const route = path ? PATH_LABEL[path.kind] : "";
+  const warn = path?.kind === "internet" || path?.kind === "relay";
+  return (
+    <span className={`pill${busy ? " pill-busy" : ""}${warn ? " pill-warn" : ""}`} data-testid="status" title={warn ? "Traffic leaves your local network. Put both devices on the same Wi-Fi for full speed." : undefined}>
       <span className="dot" aria-hidden />
-      {children}
+      <span>{label}</span>
+      {route && (
+        <span className="pill-meta" data-testid="path">
+          {route}
+          {path?.rttMs != null && ` · ${path.rttMs < 1 ? "<1" : path.rttMs} ms`}
+        </span>
+      )}
     </span>
   );
 }
 
-export function QrCode({ value, size = 260 }: { value: string; size?: number }) {
-  const [svg, setSvg] = useState<string>("");
+export function QrCode({ value }: { value: string }) {
+  const [svg, setSvg] = useState("");
   useEffect(() => {
     let live = true;
-    QRCode.toString(value, { type: "svg", errorCorrectionLevel: "M", margin: 1, color: { dark: "#0f172a", light: "#ffffff" } })
+    QRCode.toString(value, { type: "svg", errorCorrectionLevel: "M", margin: 0, color: { dark: "#111111", light: "#ffffff" } })
       .then((out) => live && setSvg(out))
       .catch(() => live && setSvg(""));
     return () => {
@@ -55,8 +96,8 @@ export function QrCode({ value, size = 260 }: { value: string; size?: number }) 
   }, [value]);
   return (
     <div
+      key={value}
       className="qr"
-      style={{ width: size, height: size }}
       role="img"
       aria-label="QR code to open PC Drop on your phone"
       data-testid="qr"
@@ -66,24 +107,32 @@ export function QrCode({ value, size = 260 }: { value: string; size?: number }) 
   );
 }
 
-export function ProgressBar({ value, max, label }: { value: number; max: number; label: string }) {
-  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 100;
+/** Big percentage, a thin bar, and one muted line of stats. */
+export function Progress({ progress, total, paused }: { progress: LiveProgress | null; total: number; paused?: boolean }) {
+  const done = progress?.done ?? 0;
+  const pct = total > 0 ? Math.min(100, (done / total) * 100) : 100;
   return (
-    <div className="progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-      <div className="progress-fill" style={{ transform: `scaleX(${pct / 100})` }} />
-    </div>
-  );
-}
-
-export function ProgressStats({ progress }: { progress: LiveProgress | null }) {
-  if (!progress) return null;
-  return (
-    <div className="stats" data-testid="progress-stats">
-      <span>
-        {formatBytes(progress.done)} of {formatBytes(progress.total)}
-      </span>
-      <span>{formatRate(progress.rate)}</span>
-      <span>{Number.isNaN(progress.eta) ? "" : `${formatDuration(progress.eta)} left`}</span>
+    <div className={`progress-block${paused ? " paused" : ""}`}>
+      <div className="pct" aria-hidden>
+        {Math.floor(pct)}
+        <span>%</span>
+      </div>
+      <div className="bar" role="progressbar" aria-label="Transfer progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+        <div className="bar-fill" style={{ transform: `scaleX(${pct / 100})` }} />
+      </div>
+      <div className="stats" data-testid="progress-stats">
+        <span>
+          {formatBytes(done)} of {formatBytes(total)}
+        </span>
+        {paused ? (
+          <span>Paused</span>
+        ) : (
+          <span>
+            {progress && progress.rate > 0 && `${formatRate(progress.rate)}`}
+            {progress && !Number.isNaN(progress.eta) && progress.rate > 0 ? ` · ${formatDuration(progress.eta)} left` : ""}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -92,32 +141,32 @@ export interface FileRow {
   id: number;
   name: string;
   size: number;
+  type?: string;
   status?: "waiting" | "active" | "done";
 }
 
-export function FileList({ files, limit = 50 }: { files: FileRow[]; limit?: number }) {
-  const shown = files.slice(0, limit);
+export function FileList({ files, limit = 5 }: { files: FileRow[]; limit?: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? files : files.slice(0, limit);
   return (
     <ul className="files">
       {shown.map((f) => (
         <li key={f.id} className={`file file-${f.status ?? "waiting"}`}>
-          <span className="file-icon" aria-hidden>
-            {f.status === "done" ? "✓" : iconFor(f.name)}
-          </span>
+          <span className="file-icon">{fileIconFor(f.name, f.type)}</span>
           <span className="file-name" title={f.name}>
             {f.name}
           </span>
           <span className="file-size">{formatBytes(f.size)}</span>
+          <span className="file-state" aria-hidden />
         </li>
       ))}
-      {files.length > limit && <li className="file more">and {files.length - limit} more…</li>}
+      {files.length > shown.length && (
+        <li className="file more">
+          <button className="link" onClick={() => setExpanded(true)}>
+            +{files.length - shown.length} more
+          </button>
+        </li>
+      )}
     </ul>
   );
-}
-
-function iconFor(name: string): string {
-  const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  if (["heic", "heif", "jpg", "jpeg", "png", "gif", "webp", "dng", "raw"].includes(ext)) return "🖼";
-  if (["mov", "mp4", "m4v", "hevc", "avi"].includes(ext)) return "🎞";
-  return "📄";
 }

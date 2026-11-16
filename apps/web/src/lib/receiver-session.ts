@@ -4,7 +4,7 @@
  */
 import { parseControl, ProtocolError, TransferReceiver, type ManifestMessage, type ReceiverState, type SinkFactory } from "@pc-drop/protocol";
 import { loadConfig } from "./config.ts";
-import { PeerLink, type PeerState } from "./peer.ts";
+import { PeerLink, watchPath, type PathInfo, type PeerState } from "./peer.ts";
 import { downloadSinkFactory, type DownloadMode } from "./save/download.ts";
 import { folderSinkFactory } from "./save/folder.ts";
 import { hostRoom } from "./persist.ts";
@@ -33,6 +33,8 @@ export interface ReceiverSnapshot {
   signaling: SignalingStatus;
   joinUrl: string | null;
   error: string | null;
+  /** Route of the direct connection, while connected. */
+  path: PathInfo | null;
   /** What the phone calls itself ("iPhone", "Android phone"), once it said hello. */
   peerDevice: string | null;
   /** The transfer on screen: awaiting a decision, in progress, or finished. */
@@ -56,9 +58,10 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
   private peer: PeerLink | null = null;
   private receiver: TransferReceiver | null = null;
   private disposed = false;
+  private stopPathWatch: (() => void) | null = null;
 
   constructor() {
-    super({ phase: "starting", signaling: "connecting", joinUrl: null, error: null, peerDevice: null, transfer: null, history: [] });
+    super({ phase: "starting", signaling: "connecting", joinUrl: null, error: null, path: null, peerDevice: null, transfer: null, history: [] });
   }
 
   private origin = location.origin;
@@ -216,6 +219,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
 
   dispose(): void {
     this.disposed = true;
+    this.stopPathWatch?.();
     this.endTransfer("The PC closed PC Drop");
     this.peer?.close();
     this.signaling?.close();
@@ -228,8 +232,15 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
 
   private onPeerState(state: PeerState): void {
     const phase = this.getSnapshot().phase;
-    if (state === "connected") this.set({ phase: "connected", error: null });
-    else if (state === "blocked") this.set({ phase: "blocked" });
+    this.stopPathWatch?.();
+    this.stopPathWatch = null;
+    if (state === "connected") {
+      this.set({ phase: "connected", error: null });
+      this.stopPathWatch = watchPath(() => this.peer, (path) => this.set({ path }));
+      return;
+    }
+    this.set({ path: null });
+    if (state === "blocked") this.set({ phase: "blocked" });
     else if (state === "disconnected" && (phase === "connected" || phase === "connecting")) this.set({ phase: "reconnecting" });
   }
 

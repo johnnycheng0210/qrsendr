@@ -9,6 +9,16 @@
 import type { SignalData } from "./signaling.ts";
 
 export type PeerRole = "offerer" | "answerer";
+
+/**
+ * How the direct connection is routed. Websites can't read the Wi-Fi name, but the
+ * candidate pair WebRTC selected says whether traffic stays on the local network.
+ */
+export interface PathInfo {
+  /** `lan`: same local network. `internet`: via public addresses (different networks). `relay`: via a TURN server. */
+  kind: "lan" | "internet" | "relay" | "unknown";
+  rttMs: number | null;
+}
 export type PeerState = "idle" | "connecting" | "connected" | "disconnected" | "blocked";
 
 export interface PeerHandlers {
@@ -66,6 +76,26 @@ export class PeerLink {
   get maxMessageSize(): number | null {
     const size = this.pc?.sctp?.maxMessageSize;
     return size && Number.isFinite(size) && size > 0 ? size : null;
+  }
+
+  /** Inspect the selected ICE candidate pair. `null` while not connected. */
+  async getPath(): Promise<PathInfo | null> {
+    const pc = this.pc;
+    if (!pc || !this.openChannel) return null;
+    const stats = await pc.getStats();
+    let pair: (RTCIceCandidatePairStats & { localCandidateId?: string; remoteCandidateId?: string }) | undefined;
+    stats.forEach((report) => {
+      if (report.type === "transport" && report.selectedCandidatePairId) pair = stats.get(report.selectedCandidatePairId);
+    });
+    // Safari doesn't expose selectedCandidatePairId; fall back to the nominated, working pair.
+    stats.forEach((report) => {
+      if (!pair && report.type === "candidate-pair" && report.nominated && report.state === "succeeded") pair = report;
+    });
+    if (!pair) return { kind: "unknown", rttMs: null };
+    const local = stats.get(pair.localCandidateId ?? "") as { candidateType?: string; address?: string } | undefined;
+    const remote = stats.get(pair.remoteCandidateId ?? "") as { candidateType?: string; address?: string } | undefined;
+    const rttMs = typeof pair.currentRoundTripTime === "number" ? Math.round(pair.currentRoundTripTime * 1000) : null;
+    return { kind: classifyPath(local?.candidateType, remote?.candidateType, remote?.address), rttMs };
   }
 
   /** Offerer: (re)negotiate from scratch. Answerer: ask the offerer to do so. */
@@ -270,4 +300,37 @@ export class PeerLink {
 export function randomId(bytes = 8): string {
   const buf = crypto.getRandomValues(new Uint8Array(bytes));
   return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.)/;
+
+/** Classify a selected candidate pair. Exported for tests. */
+export function classifyPath(localType?: string, remoteType?: string, remoteAddress?: string): PathInfo["kind"] {
+  if (localType === "relay" || remoteType === "relay") return "relay";
+  if (localType === "srflx" || remoteType === "srflx") return "internet";
+  // Host/peer-reflexive on both ends means the packets never left the local network.
+  // (Remote host addresses are often hidden behind mDNS names, hence the type check.)
+  if (localType === "host" && (remoteType === "host" || remoteType === "prflx")) return "lan";
+  if (remoteAddress && (PRIVATE_IPV4.test(remoteAddress) || remoteAddress.endsWith(".local") || remoteAddress.startsWith("fe80:"))) return "lan";
+  return localType || remoteType ? "internet" : "unknown";
+}
+
+/** Poll `link.getPath()` while connected; calls `onPath` when it changes. Returns a stop function. */
+export function watchPath(link: () => PeerLink | null, onPath: (path: PathInfo | null) => void, everyMs = 2000): () => void {
+  let last = "";
+  let stopped = false;
+  const tick = async () => {
+    const path = (await link()?.getPath().catch(() => null)) ?? null;
+    const key = JSON.stringify(path);
+    if (!stopped && key !== last) {
+      last = key;
+      onPath(path);
+    }
+  };
+  void tick();
+  const timer = setInterval(() => void tick(), everyMs);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
 }

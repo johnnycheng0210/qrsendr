@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Card, FileList, ProgressBar, ProgressStats, QrCode, Shell, Spinner, StatusPill, type FileRow } from "../components/ui.tsx";
+import { AlertIcon, AnimatedCheck, DownloadIcon, FolderIcon, PhoneIcon, WifiOffIcon } from "../components/icons.tsx";
+import { Card, ConnectionPill, FileList, Hero, Progress, QrCode, Shell, Spinner, type FileRow } from "../components/ui.tsx";
 import { formatBytes, plural } from "../lib/format.ts";
 import { useLiveProgress, useStore } from "../lib/hooks.ts";
-import { ReceiverSession, type ReceiverSnapshot, type SaveTarget } from "../lib/receiver-session.ts";
+import { ReceiverSession, type ReceiverSnapshot } from "../lib/receiver-session.ts";
 import { bestDownloadMode, prepareStreamDownloads, type DownloadMode } from "../lib/save/download.ts";
 import { canPickFolder, ensureWritable, pickFolder } from "../lib/save/folder.ts";
 import { loadRememberedFolder, rememberFolder } from "../lib/save/remembered-folder.ts";
@@ -21,15 +22,14 @@ export function ReceiverPage() {
 
   useEffect(() => {
     void session.start();
-    if (canPickFolder()) void loadRememberedFolder().then((dir) => dir && setFolder((current) => current ?? dir));
     const forced = forcedDownloadMode();
     if (forced) setDownloadMode(forced);
     else void bestDownloadMode().then(setDownloadMode);
     if (forced === "stream") void prepareStreamDownloads();
+    if (canPickFolder()) void loadRememberedFolder().then((dir) => dir && setFolder((current) => current ?? dir));
     (window as unknown as { __pcdrop?: unknown }).__pcdrop = session;
     const warn = (e: BeforeUnloadEvent) => {
-      const t = session.getSnapshot().transfer;
-      if (t && t.state === "receiving") e.preventDefault();
+      if (session.getSnapshot().transfer?.state === "receiving") e.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => {
@@ -58,120 +58,122 @@ export function ReceiverPage() {
     session.accept({ kind: "folder", dir });
   };
 
+  const device = snap.peerDevice ?? "phone";
+  const paired = snap.phase === "connected" || snap.phase === "reconnecting";
+  const status = paired ? (
+    <ConnectionPill label={`Connected to ${snap.peerDevice ?? "your phone"}`} path={snap.path} busy={snap.phase === "reconnecting"} />
+  ) : null;
+
   return (
-    <Shell subtitle="on this PC">
-      <ConnectionCard snap={snap} session={session} />
-      {snap.transfer && (
+    <Shell
+      status={status}
+      action={
+        paired && (
+          <button className="link small" data-testid="pair-new" onClick={() => session.pairNewPhone()}>
+            Disconnect
+          </button>
+        )
+      }
+    >
+      {snap.transfer ? (
         <TransferCard
+          key={`${snap.transfer.manifest.transferId}-${snap.transfer.state}`}
           snap={snap}
           session={session}
           folder={folder}
-          downloadMode={downloadMode}
           onAcceptFolder={acceptToFolder}
           onAcceptDownload={() => session.accept({ kind: "download", mode: forcedDownloadMode() ?? downloadMode })}
         />
-      )}
-      {snap.phase === "connected" && !snap.transfer && (
-        <Card testId="idle">
-          <h2>Ready</h2>
-          <p className="muted">Choose photos or videos on your {snap.peerDevice ?? "phone"}. You'll be asked to accept them here first.</p>
-          {canPickFolder() && (
-            <p className="muted small">
-              Saving to: <strong>{folder ? folder.name : "a folder you choose"}</strong>
-              {folder && (
-                <button className="link" onClick={() => void chooseFolder()}>
-                  Change
-                </button>
-              )}
-            </p>
-          )}
-          {snap.history.length > 0 && (
-            <p className="small muted" data-testid="history">
-              Received this session: {plural(snap.history.reduce((n, h) => n + h.files, 0), "file")},{" "}
-              {formatBytes(snap.history.reduce((n, h) => n + h.bytes, 0))}
-            </p>
-          )}
-        </Card>
+      ) : (
+        <ConnectionCard key={snap.phase} snap={snap} session={session} device={device} folder={folder} onChangeFolder={chooseFolder} />
       )}
     </Shell>
   );
 }
 
-function ConnectionCard({ snap, session }: { snap: ReceiverSnapshot; session: ReceiverSession }) {
+interface ConnectionCardProps {
+  snap: ReceiverSnapshot;
+  session: ReceiverSession;
+  device: string;
+  folder: FileSystemDirectoryHandle | null;
+  onChangeFolder(): Promise<unknown>;
+}
+
+function ConnectionCard({ snap, session, device, folder, onChangeFolder }: ConnectionCardProps) {
   switch (snap.phase) {
     case "starting":
       return (
-        <Card>
-          <Spinner label="Getting a code…" />
+        <Card center>
+          <Spinner />
         </Card>
       );
     case "waiting":
       return (
-        <Card testId="waiting">
-          <h1>Send from your iPhone</h1>
-          <p className="muted">Open the Camera on your iPhone and point it at this code.</p>
+        <Card center testId="waiting">
           {snap.joinUrl && <QrCode value={snap.joinUrl} />}
-          <ol className="steps">
-            <li>Scan the code and tap the link.</li>
-            <li>Pick photos or videos in Safari.</li>
-            <li>Accept them here. They go straight to this PC over your Wi-Fi.</li>
-          </ol>
+          <Hero title="Scan with your iPhone" sub="Point the Camera app at the code. Both devices need to be on the same Wi‑Fi." />
           {snap.joinUrl && (
-            <details className="small muted">
+            <details>
               <summary>Can't scan?</summary>
-              Open this link on your phone: <code data-testid="join-url">{snap.joinUrl}</code>
+              <code data-testid="join-url">{snap.joinUrl}</code>
             </details>
           )}
-          <p className="small muted">Your phone and PC must be on the same Wi-Fi. The code works once and expires in 10 minutes.</p>
         </Card>
       );
     case "connecting":
       return (
-        <Card testId="connecting">
-          <Spinner label={`${snap.peerDevice ?? "Phone"} found. Connecting directly…`} />
+        <Card center testId="connecting">
+          <Spinner label={`Connecting to your ${device}…`} />
         </Card>
       );
     case "connected":
       return (
-        <div className="status-row">
-          <StatusPill status="ok">Connected to {snap.peerDevice ?? "your phone"}</StatusPill>
-          <button className="link small" data-testid="pair-new" onClick={() => session.pairNewPhone()}>
-            Disconnect / pair another phone
-          </button>
-        </div>
+        <Card center testId="idle">
+          <Hero icon={<PhoneIcon size={26} />} title="Ready" sub={`Choose photos on your ${device} to send them here.`} />
+          {snap.path?.kind === "internet" && (
+            <p className="small muted">Your devices seem to be on different networks, so transfers may be slower.</p>
+          )}
+          {folder && (
+            <p className="small muted">
+              Folder: {folder.name}{" "}
+              <button className="link" onClick={() => void onChangeFolder()}>
+                change
+              </button>
+            </p>
+          )}
+          {snap.history.length > 0 && (
+            <p className="small muted" data-testid="history">
+              Received {plural(snap.history.reduce((n, h) => n + h.files, 0), "file")} ·{" "}
+              {formatBytes(snap.history.reduce((n, h) => n + h.bytes, 0))}
+            </p>
+          )}
+        </Card>
       );
     case "reconnecting":
       return (
-        <Card tone="warn" testId="reconnecting">
-          <Spinner label={`Lost the connection to the ${snap.peerDevice ?? "phone"}. Waiting for it to come back…`} />
-          <p className="small muted">If the phone locked, unlock it and keep PC Drop open in Safari. Transfers continue where they stopped.</p>
-          <button className="btn btn-ghost" data-testid="pair-new" onClick={() => session.pairNewPhone()}>
-            Pair a different phone
-          </button>
+        <Card center tone="warn" testId="reconnecting">
+          <Spinner label={`Waiting for your ${device}…`} />
+          <p className="small muted">If it locked, unlock it and keep PC Drop open. Transfers pick up where they stopped.</p>
         </Card>
       );
     case "blocked":
       return (
-        <Card tone="error" testId="blocked">
-          <h2>Your network is blocking the connection</h2>
-          <p>
-            Your phone reached PC Drop, but this network won't let the two devices talk to each other directly. Guest and
-            office Wi-Fi often do this ("client isolation").
-          </p>
-          <ul className="small">
-            <li>Make sure both devices are on the same Wi-Fi network (not a guest network).</li>
-            <li>Or turn on the iPhone's Personal Hotspot and connect the PC to it.</li>
-          </ul>
-          <button className="btn" onClick={() => session.retryConnection()}>
+        <Card center tone="error" testId="blocked">
+          <Hero
+            icon={<WifiOffIcon size={26} />}
+            title="Your network is blocking the connection"
+            sub="Guest and office Wi‑Fi often stop devices from talking to each other. Use your home Wi‑Fi, or your phone's hotspot."
+          />
+          <button className="btn btn-block" onClick={() => session.retryConnection()}>
             Try again
           </button>
         </Card>
       );
     case "ended":
       return (
-        <Card tone="error" testId="ended">
-          <h2>{snap.error ?? "This session has ended."}</h2>
-          <button className="btn" onClick={() => location.reload()}>
+        <Card center tone="error" testId="ended">
+          <Hero icon={<AlertIcon size={26} />} title={snap.error ?? "This session has ended"} />
+          <button className="btn btn-block" onClick={() => location.reload()}>
             Get a new code
           </button>
         </Card>
@@ -183,7 +185,6 @@ interface TransferCardProps {
   snap: ReceiverSnapshot;
   session: ReceiverSession;
   folder: FileSystemDirectoryHandle | null;
-  downloadMode: DownloadMode;
   onAcceptFolder(choose: boolean): Promise<void>;
   onAcceptDownload(): void;
 }
@@ -202,9 +203,11 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
     id: f.id,
     name: t.savedNames[f.id] ?? f.name,
     size: f.size,
+    type: f.type,
     status: t.savedIds.includes(f.id) ? "done" : (perFile?.get(f.id) ?? 0) > 0 ? "active" : "waiting",
   }));
   const count = plural(t.manifest.files.length, "file");
+  const device = snap.peerDevice ?? "phone";
   const guard = (fn: () => Promise<void>) => () => {
     setError(null);
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
@@ -213,83 +216,71 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
   if (t.state === "pending") {
     return (
       <Card testId="incoming">
-        <h2>
-          Your {snap.peerDevice ?? "phone"} wants to send {count} ({formatBytes(total)})
-        </h2>
-        <FileList files={rows} limit={8} />
-        <div className="actions">
-          {canPickFolder() ? (
-            <>
-              {folder ? (
-                <button className="btn" data-testid="accept-folder" onClick={guard(() => onAcceptFolder(false))}>
-                  Accept: save to “{folder.name}”
-                </button>
-              ) : (
-                <button className="btn" data-testid="accept-folder" onClick={guard(() => onAcceptFolder(true))}>
-                  Choose folder and accept
-                </button>
-              )}
-              {folder && (
-                <button className="btn btn-secondary" onClick={guard(() => onAcceptFolder(true))}>
-                  Other folder…
-                </button>
-              )}
-              <button className="btn btn-secondary" data-testid="accept-download" onClick={onAcceptDownload}>
-                Save to Downloads
-              </button>
-            </>
-          ) : (
-            <button className="btn" data-testid="accept-download" onClick={onAcceptDownload}>
-              Accept and download
+        <div className="hero">
+          <span className="eyebrow">From your {device}</span>
+          <h1>
+            {count} · {formatBytes(total)}
+          </h1>
+        </div>
+        <FileList files={rows} limit={4} />
+        <div className={`actions${canPickFolder() ? "" : " single"}`}>
+          <button className="btn" data-testid="accept-download" onClick={onAcceptDownload}>
+            <DownloadIcon size={18} /> Save to Downloads
+          </button>
+          {canPickFolder() && (
+            <button className="btn btn-secondary" data-testid="accept-folder" onClick={guard(() => onAcceptFolder(!folder))}>
+              <FolderIcon size={18} /> {folder ? folder.name : "Choose folder"}
             </button>
           )}
-          <button className="btn btn-ghost" data-testid="decline" onClick={() => session.decline()}>
+        </div>
+        <div className="row small">
+          {folder && (
+            <button className="link" onClick={guard(() => onAcceptFolder(true))}>
+              Other folder…
+            </button>
+          )}
+          <button className="link link-danger" data-testid="decline" onClick={() => session.decline()}>
             Decline
           </button>
         </div>
-        {error && <p className="error">{error}</p>}
-        {canPickFolder() && !folder && t.manifest.files.length > 1 && (
-          <p className="small muted">
-            Tip: saving to a folder is one click and PC Drop remembers it. “Save to Downloads” makes Chrome ask once
-            whether this site may download multiple files.
-          </p>
-        )}
+        {error && <p className="error small">{error}</p>}
       </Card>
     );
   }
 
-  const where = t.target?.kind === "folder" ? `“${t.target.dir.name}”` : "your Downloads";
+  if (receiving) {
+    return (
+      <Card testId="transfer-receiving">
+        <span className="eyebrow">Receiving from your {device}</span>
+        <Progress progress={live} total={total} paused={snap.phase === "reconnecting"} />
+        <FileList files={rows} limit={4} />
+        <button className="btn btn-quiet btn-block" onClick={() => session.cancel()}>
+          Cancel
+        </button>
+      </Card>
+    );
+  }
+
+  if (t.state === "complete") {
+    const where = t.target?.kind === "folder" ? `In “${t.target.dir.name}”` : "In your Downloads";
+    return (
+      <Card center testId="transfer-complete">
+        <AnimatedCheck />
+        <Hero title={`Saved ${count}`} sub={where} />
+        <FileList files={rows} limit={4} />
+        <button className="btn btn-block" data-testid="dismiss" onClick={() => session.dismiss()}>
+          Done
+        </button>
+      </Card>
+    );
+  }
+
   return (
-    <Card tone={t.state === "complete" ? "success" : t.state === "receiving" ? undefined : "error"} testId={`transfer-${t.state}`}>
-      {receiving && (
-        <>
-          <h2>
-            Receiving {count}
-            {snap.phase === "reconnecting" && <span className="muted"> (paused)</span>}
-          </h2>
-          <ProgressBar value={live?.done ?? 0} max={total} label="Transfer progress" />
-          <ProgressStats progress={live} />
-        </>
-      )}
-      {t.state === "complete" && (
-        <h2>
-          Saved {count} to {where}
-        </h2>
-      )}
-      {t.state === "rejected" && <h2>{t.detail ?? "Transfer cancelled"}</h2>}
-      {t.state === "failed" && <h2>Transfer failed: {t.detail}</h2>}
-      <FileList files={rows} />
-      <div className="actions">
-        {receiving ? (
-          <button className="btn btn-ghost" onClick={() => session.cancel()}>
-            Cancel
-          </button>
-        ) : (
-          <button className="btn" data-testid="dismiss" onClick={() => session.dismiss()}>
-            Done
-          </button>
-        )}
-      </div>
+    <Card center tone="error" testId={`transfer-${t.state}`}>
+      <Hero icon={<AlertIcon size={26} />} title={t.state === "failed" ? "Transfer failed" : "Transfer stopped"} sub={t.detail} />
+      <button className="btn btn-block" data-testid="dismiss" onClick={() => session.dismiss()}>
+        OK
+      </button>
     </Card>
   );
 }

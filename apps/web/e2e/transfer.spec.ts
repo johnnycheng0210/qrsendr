@@ -16,6 +16,12 @@ test.describe("pairing", () => {
     expect(ms).toBeLessThan(3000);
   });
 
+  test("both sides show that the connection stays on the local network", async ({ pc, phone }) => {
+    await pair(pc, phone);
+    await expect(pc.getByTestId("path")).toContainText(/Same network · \d+ ms/);
+    await expect(phone.getByTestId("path")).toContainText("Same network");
+  });
+
   test("a used QR code can't be used by a second phone", async ({ pc, phone, phoneBrowser }) => {
     const url = await openReceiver(pc);
     await phone.goto(url);
@@ -51,11 +57,13 @@ test.describe("transfer", () => {
     await expect(phone.getByTestId("send-awaiting-accept")).toBeVisible();
 
     const incoming = pc.getByTestId("incoming");
-    await expect(incoming).toContainText("Your iPhone wants to send 5 files");
+    await expect(incoming).toContainText("From your iPhone");
+    await expect(incoming).toContainText("5 files");
     await expect(incoming).toContainText("IMG_0001.HEIC");
     await pc.getByTestId("accept-folder").click();
 
-    await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 5 files to “Received”");
+    await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 5 files");
+    await expect(pc.getByTestId("transfer-complete")).toContainText("In “Received”");
     await expect(phone.getByTestId("send-complete")).toContainText("Sent 5 files");
     expectFolderMatches(await receivedFolder(pc), sent);
   });
@@ -72,7 +80,7 @@ test.describe("transfer", () => {
     // Same name again: the PC keeps the old one and saves "photo (1).jpg".
     const second = files.create("photo.jpg", 300_000);
     await phone.getByTestId("pick-files").setInputFiles([second.path]);
-    await expect(pc.getByTestId("accept-folder")).toContainText("Accept: save to “Received”");
+    await expect(pc.getByTestId("accept-folder")).toContainText("Received"); // remembered
     await pc.getByTestId("accept-folder").click();
     await expectPcTransferComplete(pc);
     const received = await receivedFolder(pc);
@@ -85,7 +93,7 @@ test.describe("transfer", () => {
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([f.path]);
     await pc.getByTestId("decline").click();
-    await expect(phone.getByTestId("send-rejected")).toContainText("Declined on the PC");
+    await expect(phone.getByTestId("send-rejected")).toContainText("The PC declined");
     expect(await receivedFolder(pc)).toEqual({});
   });
 
@@ -111,7 +119,8 @@ test.describe("transfer", () => {
       const all: import("@playwright/test").Download[] = [];
       pc.on("download", (d) => all.push(d));
       await pc.getByTestId("accept-download").click();
-      await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 2 files to your Downloads");
+      await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 2 files");
+      await expect(pc.getByTestId("transfer-complete")).toContainText("In your Downloads");
       await expect.poll(() => all.length).toBe(2);
       for (const download of all) {
         const file = sent.find((f) => f.name === download.suggestedFilename());
@@ -212,7 +221,7 @@ test.describe("pairing lifecycle", () => {
   test("the photo picker opens on the first tap", async ({ pc, phone }) => {
     await pair(pc, phone);
     const chooser = phone.waitForEvent("filechooser", { timeout: 5000 });
-    await phone.getByText("Choose photos & videos").click();
+    await phone.getByText("Photos & videos").click();
     expect((await chooser).isMultiple()).toBe(true);
   });
 
@@ -268,5 +277,10 @@ test.describe("pairing lifecycle", () => {
     await pc.reload();
     await expect(phone.getByTestId("send-rejected")).toContainText("send the files again", { timeout: 30_000 });
     await expect(pc.getByText("Connected to iPhone")).toBeVisible();
+    // One tap sends the same files again.
+    await phone.getByTestId("retry").click();
+    await pc.getByTestId("accept-folder").click();
+    await expectPcTransferComplete(pc, 60_000);
+    expect(Object.keys(await receivedFolder(pc))).toEqual(["big.mov"]);
   });
 });
