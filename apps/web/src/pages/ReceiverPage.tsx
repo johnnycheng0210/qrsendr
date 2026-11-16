@@ -5,6 +5,7 @@ import { useLiveProgress, useStore } from "../lib/hooks.ts";
 import { ReceiverSession, type ReceiverSnapshot, type SaveTarget } from "../lib/receiver-session.ts";
 import { bestDownloadMode, prepareStreamDownloads, type DownloadMode } from "../lib/save/download.ts";
 import { canPickFolder, ensureWritable, pickFolder } from "../lib/save/folder.ts";
+import { loadRememberedFolder, rememberFolder } from "../lib/save/remembered-folder.ts";
 
 /** `?save=blob|stream` forces a download mode (used by tests and for troubleshooting). */
 function forcedDownloadMode(): DownloadMode | null {
@@ -20,6 +21,7 @@ export function ReceiverPage() {
 
   useEffect(() => {
     void session.start();
+    if (canPickFolder()) void loadRememberedFolder().then((dir) => dir && setFolder((current) => current ?? dir));
     const forced = forcedDownloadMode();
     if (forced) setDownloadMode(forced);
     else void bestDownloadMode().then(setDownloadMode);
@@ -36,14 +38,22 @@ export function ReceiverPage() {
     };
   }, [session]);
 
+  const chooseFolder = async (): Promise<FileSystemDirectoryHandle | null> => {
+    const dir = await pickFolder();
+    if (dir) {
+      setFolder(dir);
+      void rememberFolder(dir);
+    }
+    return dir;
+  };
+
   const acceptToFolder = async (choose: boolean) => {
     let dir = folder;
     if (choose || !dir) {
-      dir = await pickFolder();
+      dir = await chooseFolder();
       if (!dir) return;
-      setFolder(dir);
     } else if (!(await ensureWritable(dir))) {
-      return;
+      return; // the user declined to let us write there again
     }
     session.accept({ kind: "folder", dir });
   };
@@ -64,12 +74,12 @@ export function ReceiverPage() {
       {snap.phase === "connected" && !snap.transfer && (
         <Card testId="idle">
           <h2>Ready</h2>
-          <p className="muted">Choose photos or videos on your iPhone. You'll be asked to accept them here first.</p>
+          <p className="muted">Choose photos or videos on your {snap.peerDevice ?? "phone"}. You'll be asked to accept them here first.</p>
           {canPickFolder() && (
             <p className="muted small">
               Saving to: <strong>{folder ? folder.name : "a folder you choose"}</strong>
               {folder && (
-                <button className="link" onClick={() => void pickFolder().then((d) => d && setFolder(d))}>
+                <button className="link" onClick={() => void chooseFolder()}>
                   Change
                 </button>
               )}
@@ -118,20 +128,26 @@ function ConnectionCard({ snap, session }: { snap: ReceiverSnapshot; session: Re
     case "connecting":
       return (
         <Card testId="connecting">
-          <Spinner label="iPhone found. Connecting directly…" />
+          <Spinner label={`${snap.peerDevice ?? "Phone"} found. Connecting directly…`} />
         </Card>
       );
     case "connected":
       return (
         <div className="status-row">
-          <StatusPill status="ok">Connected to iPhone</StatusPill>
+          <StatusPill status="ok">Connected to {snap.peerDevice ?? "your phone"}</StatusPill>
+          <button className="link small" data-testid="pair-new" onClick={() => session.pairNewPhone()}>
+            Disconnect / pair another phone
+          </button>
         </div>
       );
     case "reconnecting":
       return (
         <Card tone="warn" testId="reconnecting">
-          <Spinner label="Lost the connection to the iPhone. Waiting for it to come back…" />
+          <Spinner label={`Lost the connection to the ${snap.peerDevice ?? "phone"}. Waiting for it to come back…`} />
           <p className="small muted">If the phone locked, unlock it and keep PC Drop open in Safari. Transfers continue where they stopped.</p>
+          <button className="btn btn-ghost" data-testid="pair-new" onClick={() => session.pairNewPhone()}>
+            Pair a different phone
+          </button>
         </Card>
       );
     case "blocked":
@@ -139,7 +155,7 @@ function ConnectionCard({ snap, session }: { snap: ReceiverSnapshot; session: Re
         <Card tone="error" testId="blocked">
           <h2>Your network is blocking the connection</h2>
           <p>
-            The iPhone reached PC Drop, but this network won't let the two devices talk to each other directly. Guest and
+            Your phone reached PC Drop, but this network won't let the two devices talk to each other directly. Guest and
             office Wi-Fi often do this ("client isolation").
           </p>
           <ul className="small">
@@ -198,7 +214,7 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
     return (
       <Card testId="incoming">
         <h2>
-          iPhone wants to send {count} ({formatBytes(total)})
+          Your {snap.peerDevice ?? "phone"} wants to send {count} ({formatBytes(total)})
         </h2>
         <FileList files={rows} limit={8} />
         <div className="actions">
@@ -232,6 +248,12 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
           </button>
         </div>
         {error && <p className="error">{error}</p>}
+        {canPickFolder() && !folder && t.manifest.files.length > 1 && (
+          <p className="small muted">
+            Tip: saving to a folder is one click and PC Drop remembers it. “Save to Downloads” makes Chrome ask once
+            whether this site may download multiple files.
+          </p>
+        )}
       </Card>
     );
   }

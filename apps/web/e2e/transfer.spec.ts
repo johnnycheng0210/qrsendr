@@ -51,7 +51,7 @@ test.describe("transfer", () => {
     await expect(phone.getByTestId("send-awaiting-accept")).toBeVisible();
 
     const incoming = pc.getByTestId("incoming");
-    await expect(incoming).toContainText("iPhone wants to send 5 files");
+    await expect(incoming).toContainText("Your iPhone wants to send 5 files");
     await expect(incoming).toContainText("IMG_0001.HEIC");
     await pc.getByTestId("accept-folder").click();
 
@@ -205,5 +205,68 @@ test.describe("QR code lifetime", () => {
     await expect(phone.getByTestId("ended")).toBeVisible();
     await phone.goto(second!);
     await expect(phone.getByText("Connected to PC")).toBeVisible();
+  });
+});
+
+test.describe("pairing lifecycle", () => {
+  test("the photo picker opens on the first tap", async ({ pc, phone }) => {
+    await pair(pc, phone);
+    const chooser = phone.waitForEvent("filechooser", { timeout: 5000 });
+    await phone.getByText("Choose photos & videos").click();
+    expect((await chooser).isMultiple()).toBe(true);
+  });
+
+  test("reloading the PC page keeps the same pairing", async ({ pc, phone }) => {
+    await pair(pc, phone);
+    await pc.reload();
+    await expect(pc.getByText("Connected to iPhone")).toBeVisible();
+    await expect(phone.getByText("Connected to PC")).toBeVisible();
+    await expect(pc.getByTestId("waiting")).toHaveCount(0); // no new QR code needed
+  });
+
+  test("reloading the phone page keeps the same pairing", async ({ pc, phone, files }) => {
+    await pair(pc, phone);
+    await phone.reload();
+    await expect(phone.getByText("Connected to PC")).toBeVisible();
+    await expect(pc.getByText("Connected to iPhone")).toBeVisible();
+    const f = files.create("after-reload.jpg", 50_000);
+    await phone.getByTestId("pick-files").setInputFiles([f.path]);
+    await pc.getByTestId("accept-folder").click();
+    await expectPcTransferComplete(pc);
+  });
+
+  test("the PC can drop the phone and pair another one", async ({ pc, phone, phoneBrowser }) => {
+    await pair(pc, phone);
+    const firstUrl = phone.url();
+    await pc.getByTestId("pair-new").click();
+    await expect(phone.getByTestId("ended")).toContainText("Disconnected by the PC");
+    const nextUrl = await pc.getByTestId("join-url").textContent();
+    expect(nextUrl).not.toBe(firstUrl);
+    const second = await phoneBrowser.newPage();
+    await second.goto(nextUrl!);
+    await expect(second.getByText("Connected to PC")).toBeVisible();
+    // This second page has a desktop user agent, so the PC names it generically.
+    await expect(pc.getByText("Connected to phone")).toBeVisible();
+    await second.close();
+  });
+
+  test("the phone can disconnect, and the PC shows a fresh code", async ({ pc, phone }) => {
+    await pair(pc, phone);
+    const firstUrl = phone.url();
+    await phone.getByTestId("disconnect").click();
+    await expect(phone.getByTestId("ended")).toContainText("Disconnected");
+    await expect(pc.getByTestId("waiting")).toBeVisible();
+    expect(await pc.getByTestId("join-url").textContent()).not.toBe(firstUrl);
+  });
+
+  test("if the PC page reloads mid-transfer, the phone says so instead of hanging", async ({ pc, phone, files }) => {
+    const big = files.create("big.mov", 300 * MB);
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles([big.path]);
+    await pc.getByTestId("accept-folder").click();
+    await expect(phone.getByTestId("send-sending")).toBeVisible();
+    await pc.reload();
+    await expect(phone.getByTestId("send-rejected")).toContainText("send the files again", { timeout: 30_000 });
+    await expect(pc.getByText("Connected to iPhone")).toBeVisible();
   });
 });

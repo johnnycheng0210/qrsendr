@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { Card, FileList, ProgressBar, ProgressStats, Shell, Spinner, StatusPill, type FileRow } from "../components/ui.tsx";
 import { formatBytes, formatDuration, plural } from "../lib/format.ts";
 import { useLiveProgress, useStore, useWakeLock } from "../lib/hooks.ts";
+import { deviceName } from "../lib/persist.ts";
 import { SenderSession, type SenderSnapshot } from "../lib/sender-session.ts";
+
+const MEDIA_INPUT = "pcdrop-pick-media";
+const FILES_INPUT = "pcdrop-pick-files";
 
 export function SenderPage({ roomId }: { roomId: string }) {
   const session = useMemo(() => new SenderSession(roomId), [roomId]);
@@ -24,12 +28,21 @@ export function SenderPage({ roomId }: { roomId: string }) {
     };
   }, [session]);
 
+  // The file inputs live outside the conditional UI and are never unmounted. On iOS the
+  // photo picker can background the page; if the input re-rendered meanwhile, the
+  // selection was lost and the user had to pick again.
+  const pick = (input: HTMLInputElement) => {
+    if (!input.files?.length) return;
+    session.send(Array.from(input.files));
+    input.value = ""; // allow picking the same files again
+  };
+
   return (
-    <Shell subtitle="on this iPhone">
+    <Shell subtitle={`on this ${deviceName()}`}>
+      <input id={MEDIA_INPUT} className="visually-hidden" type="file" multiple accept="image/*,video/*" tabIndex={-1} data-testid="pick-media" onChange={(e) => pick(e.currentTarget)} />
+      <input id={FILES_INPUT} className="visually-hidden" type="file" multiple tabIndex={-1} data-testid="pick-files" onChange={(e) => pick(e.currentTarget)} />
       <SenderStatus snap={snap} session={session} />
-      {snap.phase === "connected" && (!t || t.state === "complete" || t.state === "rejected" || t.state === "failed") && (
-        <Picker onFiles={(files) => session.send(files)} again={!!t} />
-      )}
+      {snap.phase === "connected" && (!t || t.state === "complete" || t.state === "rejected" || t.state === "failed") && <Picker again={!!t} />}
       {t && <TransferCard snap={snap} session={session} />}
     </Shell>
   );
@@ -48,12 +61,16 @@ function SenderStatus({ snap, session }: { snap: SenderSnapshot; session: Sender
       return (
         <div className="status-row">
           <StatusPill status="ok">Connected to PC</StatusPill>
+          <button className="link small" data-testid="disconnect" onClick={() => session.disconnect()}>
+            Disconnect
+          </button>
         </div>
       );
     case "reconnecting":
       return (
         <Card tone="warn" testId="reconnecting">
           <Spinner label="Reconnecting to your PC…" />
+          <p className="small muted">If PC Drop was closed on the PC, open it again there and scan the new QR code.</p>
         </Card>
       );
     case "blocked":
@@ -76,26 +93,21 @@ function SenderStatus({ snap, session }: { snap: SenderSnapshot; session: Sender
   }
 }
 
-function Picker({ onFiles, again }: { onFiles: (files: File[]) => void; again: boolean }) {
-  const media = useRef<HTMLInputElement>(null);
-  const any = useRef<HTMLInputElement>(null);
-  const pick = (input: HTMLInputElement | null) => {
-    if (!input?.files?.length) return;
-    onFiles(Array.from(input.files));
-    input.value = ""; // allow picking the same files again
-  };
+/**
+ * Native <label for> opens the file picker on the first tap on iOS; a JS
+ * `input.click()` from a button is less reliable there.
+ */
+function Picker({ again }: { again: boolean }) {
   return (
     <Card testId="picker">
       <h1>{again ? "Send more" : "What do you want to send?"}</h1>
-      <button className="btn btn-big" onClick={() => media.current?.click()}>
+      <label htmlFor={MEDIA_INPUT} className="btn btn-big" role="button">
         Choose photos & videos
-      </button>
-      <button className="btn btn-secondary btn-big" onClick={() => any.current?.click()}>
+      </label>
+      <label htmlFor={FILES_INPUT} className="btn btn-secondary btn-big" role="button">
         Choose files
-      </button>
+      </label>
       <p className="small muted">PC Drop sends files byte for byte. It never compresses them.</p>
-      <input ref={media} type="file" multiple accept="image/*,video/*" hidden data-testid="pick-media" onChange={(e) => pick(e.currentTarget)} />
-      <input ref={any} type="file" multiple hidden data-testid="pick-files" onChange={(e) => pick(e.currentTarget)} />
     </Card>
   );
 }

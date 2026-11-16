@@ -48,7 +48,7 @@ code { word-break: break-all; font-size: 0.85em; }
 .qr { margin: 16px auto; background: #fff; border-radius: 12px; padding: 10px; }
 .qr svg { width: 100%; height: 100%; display: block; }
 .steps { padding-left: 20px; line-height: 1.7; }
-.status-row { display: flex; justify-content: center; margin-bottom: 16px; }
+.status-row { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); font-size: 0.9rem; }
 .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .pill-ok .dot { background: var(--ok); }
@@ -59,8 +59,11 @@ code { word-break: break-all; font-size: 0.85em; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-.btn { appearance: none; border: 0; border-radius: 12px; padding: 12px 18px; font: inherit; font-weight: 600; background: var(--accent); color: var(--accent-text); cursor: pointer; min-height: 44px; }
-.btn:hover { filter: brightness(1.05); }
+.btn { touch-action: manipulation; appearance: none; border: 0; border-radius: 12px; padding: 12px 18px; font: inherit; font-weight: 600; background: var(--accent); color: var(--accent-text); cursor: pointer; min-height: 44px; }
+/* Hover styles only where hovering exists: on iOS a :hover change can swallow the first tap. */
+@media (hover: hover) { .btn:hover { filter: brightness(1.05); } }
+label.btn { display: block; text-align: center; -webkit-user-select: none; user-select: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; opacity: 0; }
 .btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 2px; }
 .btn-secondary { background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--accent); }
 .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }

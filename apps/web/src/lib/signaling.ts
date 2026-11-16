@@ -25,8 +25,15 @@ export type SignalingIntent = { kind: "create" } | { kind: "join"; roomId: strin
 const FATAL_CODES = new Set(["room-not-found", "room-taken", "forbidden", "server-full"]);
 const BACKOFF_MS = [250, 500, 1000, 2000, 4000];
 
+export interface RoomCredentials {
+  roomId: string;
+  token: string;
+}
+
 export interface SignalingHandlers {
   onMessage(message: ServerMessage): void;
+  /** Credentials changed (new room joined/created), or `null` when they stopped working. */
+  onCredentials?(credentials: RoomCredentials | null): void;
   onStatus?(status: SignalingStatus): void;
   /** The room is unusable (expired, unknown, taken). No more reconnects. */
   onFatal(code: string, message: string): void;
@@ -40,12 +47,21 @@ export class SignalingClient {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private _status: SignalingStatus = "connecting";
+  /** True while trying credentials saved by an earlier page load; they may be stale. */
+  private tryingSaved = false;
 
   constructor(
     private readonly url: string,
     private readonly intent: SignalingIntent,
     private readonly handlers: SignalingHandlers,
+    /** Credentials from an earlier load of this page (e.g. it was reloaded): rejoin that room. */
+    saved?: RoomCredentials | null,
   ) {
+    if (saved) {
+      this.roomId = saved.roomId;
+      this.token = saved.token;
+      this.tryingSaved = true;
+    }
     this.connect();
   }
 
@@ -97,10 +113,8 @@ export class SignalingClient {
       this.setStatus("open");
       if (this.roomId && this.token) {
         ws.send(JSON.stringify({ type: "reconnect", roomId: this.roomId, token: this.token }));
-      } else if (this.intent.kind === "create") {
-        ws.send(JSON.stringify({ type: "create" }));
       } else {
-        ws.send(JSON.stringify({ type: "join", roomId: this.intent.roomId }));
+        this.sendIntent(ws);
       }
     };
     ws.onmessage = (event) => {
@@ -113,6 +127,16 @@ export class SignalingClient {
       if (message.type === "created" || message.type === "joined") {
         this.roomId = message.roomId;
         this.token = message.token;
+        this.handlers.onCredentials?.({ roomId: message.roomId, token: message.token });
+      }
+      if (message.type === "reconnected") this.tryingSaved = false;
+      if (message.type === "error" && FATAL_CODES.has(message.code) && this.tryingSaved) {
+        // The saved room is gone (expired, or the server restarted): start over as if fresh.
+        this.tryingSaved = false;
+        this.roomId = this.token = null;
+        this.handlers.onCredentials?.(null);
+        this.sendIntent(ws);
+        return;
       }
       if (message.type === "error" && FATAL_CODES.has(message.code)) {
         this.fatal(message.code, message.message);
@@ -129,6 +153,10 @@ export class SignalingClient {
       this.ws = null;
       this.scheduleRetry();
     };
+  }
+
+  private sendIntent(ws: WebSocket): void {
+    ws.send(JSON.stringify(this.intent.kind === "create" ? { type: "create" } : { type: "join", roomId: this.intent.roomId }));
   }
 
   private scheduleRetry(): void {

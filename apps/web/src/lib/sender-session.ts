@@ -14,6 +14,7 @@ import {
 } from "@pc-drop/protocol";
 import { loadConfig } from "./config.ts";
 import { PeerLink, randomId, type PeerState } from "./peer.ts";
+import { deviceName, guestRoom } from "./persist.ts";
 import { SignalingClient, signalingUrl, type SignalingStatus } from "./signaling.ts";
 import { Store } from "./store.ts";
 
@@ -36,6 +37,8 @@ export interface SenderSnapshot {
 
 /** If the PC hasn't re-offered this long after we're back, ask it to. */
 const RESTART_NUDGE_MS = 1500;
+/** After reconnecting mid-transfer, how long to wait for the PC to say where to resume. */
+const RESUME_WAIT_MS = 5000;
 
 export function fileSource(id: number, file: File): FileSource {
   return {
@@ -54,6 +57,7 @@ export class SenderSession extends Store<SenderSnapshot> {
   private peer: PeerLink | null = null;
   private sender: TransferSender | null = null;
   private nudgeTimer: ReturnType<typeof setTimeout> | null = null;
+  private resumeTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
   constructor(private readonly roomId: string) {
@@ -73,6 +77,7 @@ export class SenderSession extends Store<SenderSnapshot> {
       },
     );
     this.signaling = new SignalingClient(signalingUrl(), { kind: "join", roomId: this.roomId }, {
+      onCredentials: (credentials) => guestRoom.save(this.roomId, credentials),
       onStatus: (signaling) => {
         this.set({ signaling });
         if (signaling === "reconnecting" && this.getSnapshot().phase === "connected" && !this.peer?.openChannel) {
@@ -87,12 +92,22 @@ export class SenderSession extends Store<SenderSnapshot> {
         switch (msg.type) {
           case "joined":
             this.set({ phase: "connecting" });
+            this.sayHello();
             break;
           case "reconnected":
-            // Back after a drop. The PC re-offers when it hears we're back; nudge it if not.
+            // Back after a drop or a reload. The PC re-offers when it hears we're back; nudge it if not.
+            if (this.getSnapshot().phase === "joining") this.set({ phase: "connecting" });
+            this.sayHello();
             this.scheduleNudge();
             break;
+          case "peer-joined":
+            this.sayHello(); // the PC page was reloaded and lost our name
+            break;
           case "signal":
+            if (msg.data.kind === "bye") {
+              this.end("Disconnected by the PC. To send more, scan the QR code on your PC again.");
+              break;
+            }
             this.clearNudge();
             void this.peer?.handleSignal(msg.data);
             break;
@@ -100,7 +115,7 @@ export class SenderSession extends Store<SenderSnapshot> {
             break;
         }
       },
-    });
+    }, guestRoom.load(this.roomId));
     document.addEventListener("visibilitychange", this.onVisibility);
     window.addEventListener("pageshow", this.onVisibility);
     window.addEventListener("online", this.onVisibility);
@@ -142,6 +157,12 @@ export class SenderSession extends Store<SenderSnapshot> {
     this.sender?.cancel();
   }
 
+  /** Unpair from the PC on purpose. It goes back to showing a fresh QR code. */
+  disconnect(): void {
+    this.signaling?.send({ kind: "bye" });
+    this.end("Disconnected. To send more, scan the QR code on your PC again.");
+  }
+
   dismiss(): void {
     if (this.sender && !this.sender.isFinished) return;
     this.sender = null;
@@ -167,6 +188,7 @@ export class SenderSession extends Store<SenderSnapshot> {
   dispose(): void {
     this.disposed = true;
     this.clearNudge();
+    this.clearResumeWait();
     document.removeEventListener("visibilitychange", this.onVisibility);
     window.removeEventListener("pageshow", this.onVisibility);
     window.removeEventListener("online", this.onVisibility);
@@ -188,6 +210,26 @@ export class SenderSession extends Store<SenderSnapshot> {
     this.signaling?.wake();
     if (!this.peer?.openChannel && this.signaling?.isOpen) this.scheduleNudge();
   };
+
+  private sayHello(): void {
+    this.signaling?.send({ kind: "hello", device: deviceName() });
+  }
+
+  /** The pairing is over for good: stop everything and forget the room. */
+  private end(message: string): void {
+    this.sender?.cancel(message);
+    guestRoom.save(this.roomId, null);
+    this.clearNudge();
+    this.clearResumeWait();
+    this.peer?.close();
+    this.signaling?.close();
+    this.set({ phase: "ended", error: message });
+  }
+
+  private clearResumeWait(): void {
+    if (this.resumeTimer !== null) clearTimeout(this.resumeTimer);
+    this.resumeTimer = null;
+  }
 
   private scheduleNudge(): void {
     this.clearNudge();
@@ -220,6 +262,18 @@ export class SenderSession extends Store<SenderSnapshot> {
         console.warn("[pcdrop] protocol error from PC:", err.message);
       }
     };
-    this.sender?.attach(channel);
+    const sender = this.sender;
+    sender?.attach(channel);
+    // Mid-transfer, the PC answers a new channel with `resume`. If it doesn't, the PC page
+    // was reloaded and no longer has this transfer: say so instead of waiting forever.
+    this.clearResumeWait();
+    if (sender?.state === "interrupted") {
+      this.resumeTimer = setTimeout(() => {
+        this.resumeTimer = null;
+        if (sender === this.sender && sender.state === "interrupted") {
+          sender.cancel("The PC was restarted, so this transfer stopped. Please send the files again.");
+        }
+      }, RESUME_WAIT_MS);
+    }
   }
 }

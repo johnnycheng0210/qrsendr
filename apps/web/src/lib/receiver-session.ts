@@ -7,7 +7,8 @@ import { loadConfig } from "./config.ts";
 import { PeerLink, type PeerState } from "./peer.ts";
 import { downloadSinkFactory, type DownloadMode } from "./save/download.ts";
 import { folderSinkFactory } from "./save/folder.ts";
-import { SignalingClient, signalingUrl, type SignalingStatus } from "./signaling.ts";
+import { hostRoom } from "./persist.ts";
+import { SignalingClient, signalingUrl, type RoomCredentials, type SignalingStatus } from "./signaling.ts";
 import { Store } from "./store.ts";
 
 export type ReceiverPhase =
@@ -32,6 +33,8 @@ export interface ReceiverSnapshot {
   signaling: SignalingStatus;
   joinUrl: string | null;
   error: string | null;
+  /** What the phone calls itself ("iPhone", "Android phone"), once it said hello. */
+  peerDevice: string | null;
   /** The transfer on screen: awaiting a decision, in progress, or finished. */
   transfer: {
     manifest: ManifestMessage;
@@ -55,14 +58,38 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
   private disposed = false;
 
   constructor() {
-    super({ phase: "starting", signaling: "connecting", joinUrl: null, error: null, transfer: null, history: [] });
+    super({ phase: "starting", signaling: "connecting", joinUrl: null, error: null, peerDevice: null, transfer: null, history: [] });
   }
+
+  private origin = location.origin;
+  private iceServers: RTCIceServer[] = [];
 
   async start(): Promise<void> {
     const config = await loadConfig();
     if (this.disposed) return;
-    this.peer = new PeerLink(
-      { role: "offerer", iceServers: config.iceServers },
+    this.origin = config.publicOrigin ?? location.origin;
+    this.iceServers = config.iceServers;
+    // After a reload, rejoin the same room (and phone) instead of showing a new code.
+    this.connect(hostRoom.load());
+  }
+
+  /**
+   * Forget the current phone and show a fresh QR code, so another phone (or the
+   * same one, again) can pair. The phone is told it was disconnected.
+   */
+  pairNewPhone(): void {
+    this.signaling?.send({ kind: "bye" });
+    this.endTransfer("Disconnected on the PC");
+    hostRoom.save(null);
+    this.set({ phase: "starting", joinUrl: null, error: null, peerDevice: null, transfer: null });
+    this.connect(null);
+  }
+
+  private connect(saved: RoomCredentials | null): void {
+    this.peer?.close();
+    this.signaling?.close();
+    const peer = new PeerLink(
+      { role: "offerer", iceServers: this.iceServers },
       {
         sendSignal: (data) => this.signaling?.send(data),
         onChannelOpen: (channel) => this.onChannelOpen(channel),
@@ -70,50 +97,71 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
         onStateChange: (state) => this.onPeerState(state),
       },
     );
-    this.openRoom(config.publicOrigin ?? location.origin);
+    this.peer = peer;
+    this.signaling = new SignalingClient(
+      signalingUrl(),
+      { kind: "create" },
+      {
+        onStatus: (signaling) => this.set({ signaling }),
+        onCredentials: (credentials) => hostRoom.save(credentials),
+        onFatal: (code, message) => {
+          if (this.disposed) return;
+          const phase = this.getSnapshot().phase;
+          // Nobody scanned in time: quietly put a fresh code on screen.
+          if (code === "expired" && phase === "waiting") return this.connect(null);
+          // After pairing, losing the room only matters if the phone needs to re-pair.
+          if (phase === "connected") return;
+          this.set({ phase: "ended", error: message });
+        },
+        onMessage: (msg) => {
+          switch (msg.type) {
+            case "created":
+              this.set({ phase: "waiting", joinUrl: this.joinUrl(msg.roomId) });
+              break;
+            case "reconnected":
+              // A reload rejoined the room: same QR code, and re-pair if the phone is still there.
+              this.set({ joinUrl: this.joinUrl(this.signaling?.room ?? "") });
+              if (this.getSnapshot().phase === "starting") this.set({ phase: msg.peerPresent ? "connecting" : "waiting" });
+              if (msg.peerPresent && peer.state !== "connected") void peer.start();
+              break;
+            case "peer-joined":
+              // The phone (re)appeared: negotiate a fresh connection unless ours still works.
+              if (peer.state !== "connected") {
+                this.set({ phase: "connecting" });
+                void peer.start();
+              }
+              break;
+            case "peer-left":
+              break; // its signaling socket dropped; the direct link may well still be up
+            case "signal":
+              if (msg.data.kind === "hello" && typeof msg.data.device === "string") {
+                this.set({ peerDevice: msg.data.device.slice(0, 40) });
+              } else if (msg.data.kind === "bye") {
+                // The phone disconnected on purpose: be ready for the next one.
+                this.pairNewPhone();
+              } else {
+                void peer.handleSignal(msg.data);
+              }
+              break;
+            case "error":
+              console.warn("[pcdrop] signaling:", msg.code, msg.message);
+              break;
+            default:
+              break;
+          }
+        },
+      },
+      saved,
+    );
   }
 
-  private openRoom(origin: string): void {
-    this.signaling?.close();
-    this.signaling = new SignalingClient(signalingUrl(), { kind: "create" }, {
-      onStatus: (signaling) => this.set({ signaling }),
-      onFatal: (code, message) => {
-        if (this.disposed) return;
-        const phase = this.getSnapshot().phase;
-        // Nobody scanned in time: quietly put a fresh code on screen.
-        if (code === "expired" && phase === "waiting") return this.openRoom(origin);
-        // After pairing, losing the room only matters if the phone needs to re-pair.
-        if (phase === "connected") return;
-        this.set({ phase: "ended", error: message });
-      },
-      onMessage: (msg) => {
-        switch (msg.type) {
-          case "created":
-            this.set({ phase: "waiting", joinUrl: `${origin}/r/${msg.roomId}` });
-            break;
-          case "reconnected":
-            if (msg.peerPresent && this.peer?.state !== "connected") void this.peer?.start();
-            break;
-          case "peer-joined":
-            // The phone (re)appeared: negotiate a fresh connection unless ours still works.
-            if (this.peer?.state !== "connected") {
-              this.set({ phase: "connecting" });
-              void this.peer?.start();
-            }
-            break;
-          case "peer-left":
-            break; // its signaling socket dropped; the direct link may well still be up
-          case "signal":
-            void this.peer?.handleSignal(msg.data);
-            break;
-          case "error":
-            console.warn("[pcdrop] signaling:", msg.code, msg.message);
-            break;
-          default:
-            break;
-        }
-      },
-    });
+  private joinUrl(roomId: string): string {
+    return `${this.origin}/r/${roomId}`;
+  }
+
+  private endTransfer(reason: string): void {
+    if (this.receiver && !this.receiver.isFinished) this.receiver.reject(reason);
+    this.receiver = null;
   }
 
   /** Accept the pending transfer, saving to `target`. */
@@ -168,7 +216,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
 
   dispose(): void {
     this.disposed = true;
-    this.receiver?.reject("The PC closed PC Drop");
+    this.endTransfer("The PC closed PC Drop");
     this.peer?.close();
     this.signaling?.close();
   }
