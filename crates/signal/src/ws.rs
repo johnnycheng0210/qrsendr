@@ -8,7 +8,7 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
 
 use crate::messages::{ClientMsg, ServerMsg};
-use crate::rooms::{ConnId, RoomError, Role};
+use crate::rooms::{ConnId, Role, RoomError};
 use crate::AppState;
 
 /// What a connection's writer task can be asked to do.
@@ -40,7 +40,10 @@ struct RateLimiter {
 
 impl RateLimiter {
     fn new(now: Instant) -> Self {
-        Self { tokens: RATE_BURST, last: now }
+        Self {
+            tokens: RATE_BURST,
+            last: now,
+        }
     }
 
     fn allow(&mut self, now: Instant) -> bool {
@@ -82,7 +85,10 @@ impl Conn {
                 }
             }
             _ if self.membership.is_some() => {
-                self.reply(ServerMsg::error("already-in-room", "This connection is already in a room."));
+                self.reply(ServerMsg::error(
+                    "already-in-room",
+                    "This connection is already in a room.",
+                ));
             }
             ClientMsg::Create => {
                 let result = self.state.registry().create(self.id, self.tx.clone(), now);
@@ -109,14 +115,20 @@ impl Conn {
                 }
             }
             ClientMsg::Reconnect { room_id, token } => {
-                let result = self.state.registry().reconnect(&room_id, &token, self.id, self.tx.clone(), now);
+                let result = self
+                    .state
+                    .registry()
+                    .reconnect(&room_id, &token, self.id, self.tx.clone(), now);
                 match result {
                     Ok(r) => {
                         self.membership = Some((room_id, r.role));
                         if let Some(old) = r.replaced {
                             let _ = old.try_send(Outgoing::Close("replaced by a newer connection"));
                         }
-                        self.reply(ServerMsg::Reconnected { role: r.role, peer_present: r.peer.is_some() });
+                        self.reply(ServerMsg::Reconnected {
+                            role: r.role,
+                            peer_present: r.peer.is_some(),
+                        });
                         if let Some(peer) = r.peer {
                             deliver(&peer, ServerMsg::PeerJoined);
                         }
@@ -152,7 +164,12 @@ fn deliver(tx: &PeerTx, msg: ServerMsg) {
 pub async fn serve(socket: WebSocket, state: AppState) {
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = mpsc::channel::<Outgoing>(OUTBOX_CAPACITY);
-    let mut conn = Conn { id: NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed), tx, membership: None, state };
+    let mut conn = Conn {
+        id: NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed),
+        tx,
+        membership: None,
+        state,
+    };
 
     let mut writer = tokio::spawn(async move {
         let mut ping = tokio::time::interval(PING_INTERVAL);

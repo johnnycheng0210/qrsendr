@@ -31,6 +31,13 @@ PC Drop: iPhone to PC transfer
 
 Close the console window (or press Ctrl+C) to stop PC Drop.
 
+Phone can't open the page?
+  - Check the phone is on the same Wi-Fi as the PC (not a guest network).
+  - Windows only lets the phone in on networks marked "Private": Settings >
+    Network & internet > Wi-Fi > (your network) > Private network. Or allow
+    pcdrop.exe in Windows Defender Firewall for Public networks too.
+  - Type the address shown in this window into Safari by hand.
+
 Options (set as environment variables before starting):
   PCDROP_ADDR=0.0.0.0:9000          use another port
   PCDROP_PUBLIC_ORIGIN=http://IP:8787  force the address used in the QR code

@@ -51,8 +51,12 @@ Raw `RTCDataChannel` throughput between two browser processes over loopback, wit
 
 From `e2e/performance.spec.ts` (`PCDROP_PERF_MB=2048`), receiving into a folder:
 
-- JS heap peak stays at about **5 MB** on both PC and phone, independent of file size.
-- Whole-browser RSS growth is bounded and doesn't scale with file size (the test asserts growth stays under 256 MB, or under half the file size, whichever is smaller). See the test output for the numbers from the latest run.
+| Phone engine | Time | Throughput | Peak JS heap (PC / phone) | Browser RSS growth (PC / phone) |
+| --- | --- | --- | --- | --- |
+| Chromium | 68.6 s | 30 MB/s | 5 MB / 4 MB | 70 MB / 53 MB |
+| WebKit | 62.7 s | 33 MB/s | 5 MB / n/a | 77 MB / 55 MB |
+
+The 2 GB file arrives byte-identical (verified by segment hashes). Memory stays flat: the 256 MB run shows the same ~65 MB RSS growth as the 2 GB run. The test asserts growth stays under 256 MB, or under half the file size, whichever is smaller.
 
 ## How to reproduce
 

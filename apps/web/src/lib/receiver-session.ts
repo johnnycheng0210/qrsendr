@@ -70,13 +70,21 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
         onStateChange: (state) => this.onPeerState(state),
       },
     );
-    const origin = config.publicOrigin ?? location.origin;
+    this.openRoom(config.publicOrigin ?? location.origin);
+  }
+
+  private openRoom(origin: string): void {
+    this.signaling?.close();
     this.signaling = new SignalingClient(signalingUrl(), { kind: "create" }, {
       onStatus: (signaling) => this.set({ signaling }),
       onFatal: (code, message) => {
+        if (this.disposed) return;
+        const phase = this.getSnapshot().phase;
+        // Nobody scanned in time: quietly put a fresh code on screen.
+        if (code === "expired" && phase === "waiting") return this.openRoom(origin);
         // After pairing, losing the room only matters if the phone needs to re-pair.
-        if (this.getSnapshot().phase === "connected") return;
-        this.set({ phase: "ended", error: code === "expired" ? "This QR code expired." : message });
+        if (phase === "connected") return;
+        this.set({ phase: "ended", error: message });
       },
       onMessage: (msg) => {
         switch (msg.type) {

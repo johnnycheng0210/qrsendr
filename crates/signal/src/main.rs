@@ -6,6 +6,8 @@ use tracing_subscriber::EnvFilter;
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt()
+        // The classic Windows console shows escape codes literally.
+        .with_ansi(cfg!(not(windows)))
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
         .init();
 
@@ -18,7 +20,10 @@ async fn main() {
     };
     // Convenience for a packaged build: serve ./web next to the executable by default.
     if config.static_dir.is_none() {
-        if let Some(dir) = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("web"))) {
+        if let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| Some(exe.parent()?.join("web")))
+        {
             if dir.join("index.html").is_file() {
                 config.static_dir = Some(dir);
             }
@@ -27,14 +32,24 @@ async fn main() {
     let addr = config.addr;
     if let Some(dir) = &config.static_dir {
         if !dir.join("index.html").is_file() {
-            eprintln!("PCDROP_STATIC_DIR={} has no index.html (build the web app first)", dir.display());
+            eprintln!(
+                "PCDROP_STATIC_DIR={} has no index.html (build the web app first)",
+                dir.display()
+            );
             std::process::exit(2);
         }
     }
 
     let state_has_site = config.static_dir.is_some();
     let state = AppState::new(config);
-    spawn_sweeper(state.clone(), Duration::from_secs(15));
+    // Sweep often enough that expiry is noticed promptly even with short TTLs.
+    let sweep_every = state
+        .config
+        .room_ttl
+        .min(Duration::from_secs(15))
+        .max(Duration::from_millis(250))
+        / 2;
+    spawn_sweeper(state.clone(), sweep_every);
 
     let listener = match tokio::net::TcpListener::bind(addr).await {
         Ok(listener) => listener,

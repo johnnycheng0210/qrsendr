@@ -118,7 +118,11 @@ pub struct Registry<T> {
 
 impl<T: Clone> Registry<T> {
     pub fn new(ttl: Duration, max_rooms: usize) -> Self {
-        Self { rooms: HashMap::new(), ttl, max_rooms }
+        Self {
+            rooms: HashMap::new(),
+            ttl,
+            max_rooms,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -140,7 +144,10 @@ impl<T: Clone> Registry<T> {
         let id = random_hex::<16>();
         let token = random_hex::<16>();
         let room = Room {
-            host: Slot { token: token.clone(), conn: Some((conn, handle)) },
+            host: Slot {
+                token: token.clone(),
+                conn: Some((conn, handle)),
+            },
             guest: None,
             expires_at: now + self.ttl,
         };
@@ -149,20 +156,36 @@ impl<T: Clone> Registry<T> {
     }
 
     /// First (and only) guest joins. Returns `(guest_token, host handle if connected)`.
-    pub fn join(&mut self, room_id: &str, conn: ConnId, handle: T, now: Instant) -> Result<(String, Option<T>), RoomError> {
+    pub fn join(
+        &mut self,
+        room_id: &str,
+        conn: ConnId,
+        handle: T,
+        now: Instant,
+    ) -> Result<(String, Option<T>), RoomError> {
         let ttl = self.ttl;
         let room = self.live_room(room_id, now)?;
         if room.guest.is_some() {
             return Err(RoomError::Taken);
         }
         let token = random_hex::<16>();
-        room.guest = Some(Slot { token: token.clone(), conn: Some((conn, handle)) });
+        room.guest = Some(Slot {
+            token: token.clone(),
+            conn: Some((conn, handle)),
+        });
         room.expires_at = now + ttl;
         Ok((token, room.peer(Role::Guest).cloned()))
     }
 
     /// Either side returns with its token after its connection dropped.
-    pub fn reconnect(&mut self, room_id: &str, token: &str, conn: ConnId, handle: T, now: Instant) -> Result<Reconnected<T>, RoomError> {
+    pub fn reconnect(
+        &mut self,
+        room_id: &str,
+        token: &str,
+        conn: ConnId,
+        handle: T,
+        now: Instant,
+    ) -> Result<Reconnected<T>, RoomError> {
         let ttl = self.ttl;
         let room = self.live_room(room_id, now)?;
         let role = if ct_eq(&room.host.token, token) {
@@ -175,7 +198,11 @@ impl<T: Clone> Registry<T> {
         let slot = room.slot_mut(role).expect("role was matched above");
         let replaced = slot.conn.replace((conn, handle)).map(|(_, old)| old);
         room.expires_at = now + ttl;
-        Ok(Reconnected { role, peer: room.peer(role).cloned(), replaced })
+        Ok(Reconnected {
+            role,
+            peer: room.peer(role).cloned(),
+            replaced,
+        })
     }
 
     /// The other side of `conn`'s room, for relaying a signal. Refreshes the room's expiry.
@@ -273,7 +300,10 @@ mod tests {
     #[test]
     fn join_unknown_room_fails() {
         let mut reg = registry();
-        assert_eq!(reg.join("nope", 1, "g", Instant::now()).unwrap_err(), RoomError::NotFound);
+        assert_eq!(
+            reg.join("nope", 1, "g", Instant::now()).unwrap_err(),
+            RoomError::NotFound
+        );
     }
 
     #[test]
@@ -368,7 +398,9 @@ mod tests {
         reg.leave(&id, Role::Guest, 2, t1);
         reg.leave(&id, Role::Host, 1, t1);
         // Past the original expiry, but activity at t1 extended it.
-        assert!(reg.reconnect(&id, &token, 5, "guest2", t0 + TTL + Duration::from_secs(10)).is_ok());
+        assert!(reg
+            .reconnect(&id, &token, 5, "guest2", t0 + TTL + Duration::from_secs(10))
+            .is_ok());
     }
 
     #[test]

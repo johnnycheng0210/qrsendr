@@ -17,7 +17,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("message", (event) => {
   const msg = event.data;
   if (!msg || msg.type !== "register" || !msg.port) return;
-  pending.set(msg.id, { name: msg.name, size: msg.size, mime: msg.mime, port: msg.port });
+  pending.set(msg.id, { name: msg.name, size: msg.size, port: msg.port });
   msg.port.postMessage({ type: "registered" });
   // Forget registrations nobody downloads.
   setTimeout(() => pending.delete(msg.id), 60_000);
@@ -73,7 +73,9 @@ self.addEventListener("fetch", (event) => {
   );
 
   const headers = {
-    "Content-Type": download.mime || "application/octet-stream",
+    // Not the file's real type: browsers (Firefox) "fix" the extension to match
+    // a known type, e.g. IMG_1.HEIC → IMG_1.heif. Files must keep their exact names.
+    "Content-Type": "application/octet-stream",
     "Content-Disposition": contentDisposition(download.name),
     "X-Content-Type-Options": "nosniff",
   };

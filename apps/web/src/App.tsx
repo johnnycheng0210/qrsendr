@@ -4,6 +4,7 @@ import { route } from "./route.ts";
 
 export function App() {
   const r = route(location.pathname);
+  if (r.page !== "not-found" && typeof window.RTCPeerConnection !== "function") return <Unsupported />;
   if (r.page === "receiver") return <ReceiverPage />;
   if (r.page === "sender") return <SenderPage roomId={r.roomId} />;
   return (
@@ -12,6 +13,28 @@ export function App() {
         <section className="card card-error" data-testid="not-found">
           <h2>That link isn't valid</h2>
           <p className="muted">Scan the QR code shown by PC Drop on your PC again.</p>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+/** Without WebRTC there is no direct connection (old browsers, some in-app browsers). */
+function Unsupported() {
+  return (
+    <div className="shell">
+      <main>
+        <section className="card card-error" data-testid="unsupported">
+          <h2>This browser can't connect directly to other devices</h2>
+          <p className="muted">
+            Open this page in Safari on iPhone, or in Chrome or Edge on the PC. If you opened it from another app, use
+            “Open in Safari”.
+          </p>
+          {!window.isSecureContext && (
+            <p className="muted small">
+              This page was opened over plain HTTP, which some browsers restrict. Serving PC Drop over HTTPS fixes that.
+            </p>
+          )}
         </section>
       </main>
     </div>

@@ -20,19 +20,38 @@ export default defineConfig<TestFixtures, WorkerFixtures>({
     { name: "chromium→chromium", use: { senderBrowser: "chromium" } },
     { name: "webkit→chromium", use: { senderBrowser: "webkit" } },
   ],
-  webServer: {
-    // Production build served by the real Rust server, no STUN (everything is local).
-    command: "vite build --logLevel warn && cargo run --release -q -p pcdrop-signal",
-    url: `http://127.0.0.1:${PORT}/healthz`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 300_000,
-    env: {
-      PCDROP_ADDR: `127.0.0.1:${PORT}`,
-      PCDROP_STATIC_DIR: "dist",
-      PCDROP_ICE_SERVERS: "[]",
-      // Keep QR links on loopback (the server would otherwise advertise its LAN IP).
-      PCDROP_PUBLIC_ORIGIN: `http://127.0.0.1:${PORT}`,
-      RUST_LOG: "warn",
+  webServer: [
+    {
+      // Production build served by the real Rust server, no STUN (everything is local).
+      command: "vite build --logLevel warn && cargo run --release -q -p pcdrop-signal",
+      url: `http://127.0.0.1:${PORT}/healthz`,
+      // Always build and serve the current code (a reused server could be stale).
+      reuseExistingServer: false,
+      timeout: 300_000,
+      env: {
+        PCDROP_ADDR: `127.0.0.1:${PORT}`,
+        PCDROP_STATIC_DIR: "dist",
+        PCDROP_ICE_SERVERS: "[]",
+        // Keep QR links on loopback (the server would otherwise advertise its LAN IP).
+        PCDROP_PUBLIC_ORIGIN: `http://127.0.0.1:${PORT}`,
+        RUST_LOG: "warn",
+      },
     },
-  },
+    {
+      // Same build, but QR codes expire after 2 s (for the auto-renew test).
+      // Starts once the main server is up, so the site has finished building.
+      command: `sh -c 'until curl -sf http://127.0.0.1:${PORT}/healthz >/dev/null; do sleep 0.3; done; exec cargo run --release -q -p pcdrop-signal'`,
+      url: `http://127.0.0.1:${PORT + 1}/healthz`,
+      reuseExistingServer: false,
+      timeout: 300_000,
+      env: {
+        PCDROP_ADDR: `127.0.0.1:${PORT + 1}`,
+        PCDROP_STATIC_DIR: "dist",
+        PCDROP_ICE_SERVERS: "[]",
+        PCDROP_PUBLIC_ORIGIN: `http://127.0.0.1:${PORT + 1}`,
+        PCDROP_ROOM_TTL_SECS: "2",
+        RUST_LOG: "warn",
+      },
+    },
+  ],
 });

@@ -2,17 +2,23 @@ import { createHash, randomBytes } from "node:crypto";
 import { createReadStream, mkdtempSync, rmSync, writeFileSync, openSync, writeSync, closeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, expect, test as base, webkit, type Browser, type Page } from "@playwright/test";
+import { chromium, expect, test as base, webkit, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 export type SenderBrowser = "chromium" | "webkit";
 
 export interface WorkerFixtures {
   senderBrowser: SenderBrowser;
-  pcBrowser: Browser;
   phoneBrowser: Browser;
 }
 
 export interface TestFixtures {
+  /**
+   * The PC's browser: a real on-disk Chromium profile (like a desktop browser),
+   * so its private file system has a disk-sized quota.
+   */
+  pcContext: BrowserContext;
+  /** Profile directory of `pcContext`. */
+  pcProfileDir: string;
   /** The PC: receiver page, with a stubbed folder picker backed by OPFS. */
   pc: Page;
   /** The phone: sender page (not yet navigated). */
@@ -24,28 +30,35 @@ export interface TestFixtures {
 // Chromium hides host IPs behind mDNS names by default; both browsers run on
 // this machine and multicast DNS may not work in CI containers, so expose them.
 const CHROMIUM_ARGS = ["--disable-features=WebRtcHideLocalIpsWithMdns"];
+/** Marks a browser's root process so tests can find it in /proc (Chromium ignores unknown switches). */
+const roleArg = (role: "pc" | "phone") => `--pcdrop-role=${role}`;
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   senderBrowser: ["webkit", { option: true, scope: "worker" }],
-  pcBrowser: [
-    async ({}, use) => {
-      const browser = await chromium.launch({ args: CHROMIUM_ARGS });
-      await use(browser);
-      await browser.close();
-    },
-    { scope: "worker" },
-  ],
   phoneBrowser: [
     async ({ senderBrowser }, use) => {
-      const browser = senderBrowser === "webkit" ? await webkit.launch() : await chromium.launch({ args: CHROMIUM_ARGS });
+      // PCDROP_ROLE tags the browser's processes so tests can measure their memory.
+      const env = { ...process.env, PCDROP_ROLE: "phone" } as Record<string, string>;
+      const browser = senderBrowser === "webkit" ? await webkit.launch({ env }) : await chromium.launch({ args: [...CHROMIUM_ARGS, roleArg("phone")], env });
       await use(browser);
       await browser.close();
     },
     { scope: "worker" },
   ],
-  pc: async ({ pcBrowser, baseURL }, use) => {
-    const context = await pcBrowser.newContext({ baseURL, acceptDownloads: true });
-    const page = await context.newPage();
+  pcProfileDir: async ({}, use) => {
+    const dir = mkdtempSync(join(tmpdir(), "pcdrop-pc-profile-"));
+    await use(dir);
+    rmSync(dir, { recursive: true, force: true });
+  },
+  pcContext: async ({ pcProfileDir, baseURL }, use) => {
+    const env = { ...process.env, PCDROP_ROLE: "pc" } as Record<string, string>;
+    const context = await chromium.launchPersistentContext(pcProfileDir, { args: [...CHROMIUM_ARGS, roleArg("pc")], baseURL, acceptDownloads: true, env });
+    await use(context);
+    await context.close();
+  },
+  pc: async ({ pcContext }, use) => {
+    const context = pcContext;
+    const page = context.pages()[0] ?? (await context.newPage());
     await page.addInitScript(() => {
       // The real picker is a native dialog; hand out a private-file-system folder instead.
       (window as unknown as { showDirectoryPicker: () => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker = async () => {
@@ -55,7 +68,6 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     });
     forwardErrors(page, "pc");
     await use(page);
-    await context.close();
   },
   phone: async ({ phoneBrowser, baseURL }, use) => {
     const context = await phoneBrowser.newContext({
@@ -79,8 +91,16 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
 export { expect };
 
+/**
+ * WebKit reports this to Playwright as a page error even when the app catches it
+ * (verified with a bare try/catch around RTCDataChannel.send on a closed channel).
+ */
+const WEBKIT_CAUGHT_SEND_ERROR = "Error sending binary data through RTCDataChannel.";
+
 function forwardErrors(page: Page, who: string): void {
-  page.on("pageerror", (err) => console.error(`[${who}] page error:`, err));
+  page.on("pageerror", (err) => {
+    if (err.message !== WEBKIT_CAUGHT_SEND_ERROR) console.error(`[${who}] page error:`, err);
+  });
   page.on("console", (msg) => {
     if (msg.type() === "error") console.error(`[${who}] console.error:`, msg.text());
   });
@@ -213,4 +233,12 @@ export async function clearReceivedFolder(pc: Page): Promise<void> {
       /* not there */
     }
   });
+}
+
+/** Wait until the PC's transfer ends; fail immediately (with its message) if it ends badly. */
+export async function expectPcTransferComplete(pc: Page, timeout = 60_000): Promise<void> {
+  const outcome = pc.locator('[data-testid="transfer-complete"], [data-testid="transfer-failed"], [data-testid="transfer-rejected"]');
+  await expect(outcome).toBeVisible({ timeout });
+  const id = await outcome.getAttribute("data-testid");
+  if (id !== "transfer-complete") throw new Error(`transfer ended as ${id}: ${await outcome.locator("h2").textContent()}`);
 }

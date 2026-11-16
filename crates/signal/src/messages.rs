@@ -22,22 +22,40 @@ pub enum ClientMsg {
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(tag = "type", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum ServerMsg {
-    Created { room_id: String, token: String, ttl_ms: u64 },
-    Joined { room_id: String, token: String },
-    Reconnected { role: Role, peer_present: bool },
+    Created {
+        room_id: String,
+        token: String,
+        ttl_ms: u64,
+    },
+    Joined {
+        room_id: String,
+        token: String,
+    },
+    Reconnected {
+        role: Role,
+        peer_present: bool,
+    },
     /// The other device connected (for the first time, or again after a drop).
     PeerJoined,
     /// The other device's signaling connection went away (it may come back).
     PeerLeft,
-    Signal { data: Value },
+    Signal {
+        data: Value,
+    },
     /// The QR code expired before anyone joined.
     Expired,
-    Error { code: String, message: String },
+    Error {
+        code: String,
+        message: String,
+    },
 }
 
 impl ServerMsg {
     pub fn error(code: &str, message: &str) -> Self {
-        ServerMsg::Error { code: code.to_owned(), message: message.to_owned() }
+        ServerMsg::Error {
+            code: code.to_owned(),
+            message: message.to_owned(),
+        }
     }
 }
 
@@ -50,14 +68,22 @@ mod tests {
     fn parses_client_messages() {
         let cases = [
             (json!({"type": "create"}), ClientMsg::Create),
-            (json!({"type": "join", "roomId": "abc"}), ClientMsg::Join { room_id: "abc".into() }),
+            (
+                json!({"type": "join", "roomId": "abc"}),
+                ClientMsg::Join { room_id: "abc".into() },
+            ),
             (
                 json!({"type": "reconnect", "roomId": "r", "token": "t"}),
-                ClientMsg::Reconnect { room_id: "r".into(), token: "t".into() },
+                ClientMsg::Reconnect {
+                    room_id: "r".into(),
+                    token: "t".into(),
+                },
             ),
             (
                 json!({"type": "signal", "data": {"kind": "offer", "sdp": "v=0"}}),
-                ClientMsg::Signal { data: json!({"kind": "offer", "sdp": "v=0"}) },
+                ClientMsg::Signal {
+                    data: json!({"kind": "offer", "sdp": "v=0"}),
+                },
             ),
         ];
         for (input, expected) in cases {
@@ -79,10 +105,26 @@ mod tests {
 
     #[test]
     fn serializes_server_messages_in_camel_case() {
-        let msg = ServerMsg::Created { room_id: "r".into(), token: "t".into(), ttl_ms: 5 };
-        assert_eq!(serde_json::to_value(msg).unwrap(), json!({"type": "created", "roomId": "r", "token": "t", "ttlMs": 5}));
-        let msg = ServerMsg::Reconnected { role: Role::Guest, peer_present: true };
-        assert_eq!(serde_json::to_value(msg).unwrap(), json!({"type": "reconnected", "role": "guest", "peerPresent": true}));
-        assert_eq!(serde_json::to_value(ServerMsg::PeerJoined).unwrap(), json!({"type": "peer-joined"}));
+        let msg = ServerMsg::Created {
+            room_id: "r".into(),
+            token: "t".into(),
+            ttl_ms: 5,
+        };
+        assert_eq!(
+            serde_json::to_value(msg).unwrap(),
+            json!({"type": "created", "roomId": "r", "token": "t", "ttlMs": 5})
+        );
+        let msg = ServerMsg::Reconnected {
+            role: Role::Guest,
+            peer_present: true,
+        };
+        assert_eq!(
+            serde_json::to_value(msg).unwrap(),
+            json!({"type": "reconnected", "role": "guest", "peerPresent": true})
+        );
+        assert_eq!(
+            serde_json::to_value(ServerMsg::PeerJoined).unwrap(),
+            json!({"type": "peer-joined"})
+        );
     }
 }

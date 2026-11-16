@@ -1,4 +1,4 @@
-import { expect, pair, openReceiver, receivedFolder, sha256File, test, type TestFile } from "./fixtures.ts";
+import { expect, expectPcTransferComplete, pair, openReceiver, receivedFolder, sha256File, test, type TestFile } from "./fixtures.ts";
 
 const MB = 1024 * 1024;
 
@@ -65,7 +65,7 @@ test.describe("transfer", () => {
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([first.path]);
     await pc.getByTestId("accept-folder").click();
-    await expect(pc.getByTestId("transfer-complete")).toBeVisible();
+    await expectPcTransferComplete(pc);
     await pc.getByTestId("dismiss").click();
     await phone.getByTestId("dismiss").click();
 
@@ -74,7 +74,7 @@ test.describe("transfer", () => {
     await phone.getByTestId("pick-files").setInputFiles([second.path]);
     await expect(pc.getByTestId("accept-folder")).toContainText("Accept: save to “Received”");
     await pc.getByTestId("accept-folder").click();
-    await expect(pc.getByTestId("transfer-complete")).toBeVisible();
+    await expectPcTransferComplete(pc);
     const received = await receivedFolder(pc);
     expect(received["photo.jpg"]?.sha256).toBe(first.sha256);
     expect(received["photo (1).jpg"]?.sha256).toBe(second.sha256);
@@ -134,7 +134,7 @@ test.describe("resilience", () => {
 
     const before = await pc.evaluate(() => (window as any).__pcdrop.progress().received as number);
     await phone.evaluate(() => (window as any).__pcdrop.simulateDrop());
-    await expect(pc.getByTestId("transfer-complete")).toBeVisible({ timeout: 60_000 });
+    await expectPcTransferComplete(pc);
     await expect(phone.getByTestId("send-complete")).toBeVisible();
     expect(before).toBeLessThan(video.size);
     expectFolderMatches(await receivedFolder(pc), [video]);
@@ -147,7 +147,7 @@ test.describe("resilience", () => {
     await pc.getByTestId("accept-folder").click();
     await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(20 * MB);
     await pc.evaluate(() => (window as any).__pcdrop.simulateDrop());
-    await expect(pc.getByTestId("transfer-complete")).toBeVisible({ timeout: 60_000 });
+    await expectPcTransferComplete(pc);
     expectFolderMatches(await receivedFolder(pc), [video]);
   });
 
@@ -160,7 +160,7 @@ test.describe("resilience", () => {
       await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(threshold * MB);
       await phone.evaluate(() => (window as any).__pcdrop.simulateDrop());
     }
-    await expect(pc.getByTestId("transfer-complete")).toBeVisible({ timeout: 60_000 });
+    await expectPcTransferComplete(pc);
     expectFolderMatches(await receivedFolder(pc), [video]);
   });
 
@@ -190,5 +190,20 @@ test.describe("resilience", () => {
     await phone.goto(url);
     await expect(pc.getByTestId("blocked")).toBeVisible({ timeout: 30_000 });
     await expect(pc.getByTestId("blocked")).toContainText("blocking the connection");
+  });
+});
+
+test.describe("QR code lifetime", () => {
+  test("an expired QR code is replaced by a fresh one automatically", async ({ pc, phone, baseURL }) => {
+    const shortLived = baseURL!.replace(/:(\d+)$/, (_, port: string) => `:${Number(port) + 1}`);
+    await pc.goto(`${shortLived}/`);
+    const first = await pc.getByTestId("join-url").textContent();
+    await expect(pc.getByTestId("join-url")).not.toHaveText(first!, { timeout: 10_000 });
+    const second = await pc.getByTestId("join-url").textContent();
+    // The old code no longer works; the new one does.
+    await phone.goto(first!);
+    await expect(phone.getByTestId("ended")).toBeVisible();
+    await phone.goto(second!);
+    await expect(phone.getByText("Connected to PC")).toBeVisible();
   });
 });

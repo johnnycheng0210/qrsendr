@@ -1,43 +1,61 @@
 import { readdirSync, readFileSync } from "node:fs";
-import type { Browser, CDPSession, Page } from "@playwright/test";
-import { expect, pair, receivedFolder, test } from "./fixtures.ts";
+import type { CDPSession, Page } from "@playwright/test";
+import { expect, expectPcTransferComplete, pair, receivedFolder, test } from "./fixtures.ts";
 
 const MB = 1024 * 1024;
 /** PCDROP_PERF_MB=2048 runs the milestone's 2 GB check; the default keeps CI quick. */
 const SIZE_MB = Number(process.env.PCDROP_PERF_MB ?? 256);
 
-/** Resident memory of a browser and all its child processes (Linux /proc), in bytes. */
-function browserRss(browser: Browser): number {
-  const root = (browser as unknown as { process?: () => { pid?: number } | null }).process?.()?.pid;
-  if (!root) return Number.NaN;
+/**
+ * Resident memory of one test browser and all its child processes, in bytes (Linux /proc).
+ * The fixtures mark each browser's root process: Chromium with a `--pcdrop-role=` switch
+ * (its environ isn't readable), WebKit with PCDROP_ROLE in its environment.
+ */
+function browserRss(role: "pc" | "phone"): number {
   const children = new Map<number, number[]>();
   const rss = new Map<number, number>();
+  const roots: number[] = [];
   for (const entry of readdirSync("/proc")) {
     if (!/^\d+$/.test(entry)) continue;
+    const pid = Number(entry);
     try {
       const status = readFileSync(`/proc/${entry}/status`, "utf8");
       const ppid = Number(/PPid:\s+(\d+)/.exec(status)?.[1]);
-      const kb = Number(/VmRSS:\s+(\d+)/.exec(status)?.[1] ?? 0);
-      rss.set(Number(entry), kb * 1024);
-      children.set(ppid, [...(children.get(ppid) ?? []), Number(entry)]);
+      rss.set(pid, Number(/VmRSS:\s+(\d+)/.exec(status)?.[1] ?? 0) * 1024);
+      children.set(ppid, [...(children.get(ppid) ?? []), pid]);
+      const cmdline = readFileSync(`/proc/${entry}/cmdline`, "latin1");
+      let marked = cmdline.includes(`--pcdrop-role=${role}`) && !cmdline.includes("--type=");
+      if (!marked) {
+        try {
+          marked = readFileSync(`/proc/${entry}/environ`, "latin1").includes(`PCDROP_ROLE=${role}\0`);
+        } catch {
+          /* not readable */
+        }
+      }
+      if (marked) roots.push(pid);
     } catch {
-      /* process exited */
+      /* exited */
     }
   }
+  if (roots.length === 0) return Number.NaN;
+  // Count each process once, even if both a parent and a child are marked.
+  const seen = new Set<number>();
+  const stack = [...roots];
   let total = 0;
-  const stack = [root];
   while (stack.length) {
     const pid = stack.pop()!;
+    if (seen.has(pid)) continue;
+    seen.add(pid);
     total += rss.get(pid) ?? 0;
     stack.push(...(children.get(pid) ?? []));
   }
   return total;
 }
 
-function rssSampler(browser: Browser): { stop(): { base: number; peak: number } } {
-  const base = browserRss(browser);
+function rssSampler(role: "pc" | "phone"): { stop(): { base: number; peak: number } } {
+  const base = browserRss(role);
   let peak = base;
-  const timer = setInterval(() => (peak = Math.max(peak, browserRss(browser))), 200);
+  const timer = setInterval(() => (peak = Math.max(peak, browserRss(role))), 200);
   return {
     stop() {
       clearInterval(timer);
@@ -70,20 +88,20 @@ async function heapSampler(page: Page): Promise<{ stop(): Promise<number> }> {
   };
 }
 
-test(`throughput and flat memory for a ${SIZE_MB} MB video`, async ({ pc, phone, files, senderBrowser, pcBrowser, phoneBrowser }) => {
+test(`throughput and flat memory for a ${SIZE_MB} MB video`, async ({ pc, phone, files, senderBrowser }) => {
   test.setTimeout(Math.max(120_000, SIZE_MB * 400));
   const video = files.create("IMG_9999.MOV", SIZE_MB * MB);
   await pair(pc, phone);
   await phone.getByTestId("pick-files").setInputFiles([video.path]);
   await expect(pc.getByTestId("accept-folder")).toBeVisible();
 
-  const pcRss = rssSampler(pcBrowser);
-  const phoneRss = rssSampler(phoneBrowser);
+  const pcRss = rssSampler("pc");
+  const phoneRss = rssSampler("phone");
   const pcHeap = await heapSampler(pc);
   const phoneHeap = senderBrowser === "chromium" ? await heapSampler(phone) : null;
   const started = Date.now();
   await pc.getByTestId("accept-folder").click();
-  await expect(pc.getByTestId("transfer-complete")).toBeVisible({ timeout: SIZE_MB * 400 });
+  await expectPcTransferComplete(pc, SIZE_MB * 400);
   const seconds = (Date.now() - started) / 1000;
   const pcPeak = await pcHeap.stop();
   const phonePeak = (await phoneHeap?.stop()) ?? Number.NaN;

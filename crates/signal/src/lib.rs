@@ -89,7 +89,10 @@ pub struct AppState {
 impl AppState {
     pub fn new(config: Config) -> Self {
         let registry = Registry::new(config.room_ttl, config.max_rooms);
-        Self { inner: Arc::new(Mutex::new(registry)), config: Arc::new(config) }
+        Self {
+            inner: Arc::new(Mutex::new(registry)),
+            config: Arc::new(config),
+        }
     }
 
     /// Never held across an `.await`.
@@ -184,9 +187,18 @@ pub fn router(state: AppState) -> Router {
 
     app.with_state(state)
         // Room ids live in the URL path; never leak them via Referer.
-        .layer(SetResponseHeaderLayer::overriding(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer")))
-        .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
-        .layer(SetResponseHeaderLayer::if_not_present(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("DENY"),
+        ))
 }
 
 #[cfg(test)]

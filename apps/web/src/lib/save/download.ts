@@ -71,7 +71,7 @@ async function streamSink(entry: FileEntry): Promise<FileSink> {
       }
     };
     port.addEventListener("message", ack, { once: true });
-    worker.postMessage({ type: "register", id, name, size: entry.size, mime: entry.type || "application/octet-stream", port: port2 }, [port2]);
+    worker.postMessage({ type: "register", id, name, size: entry.size, port: port2 }, [port2]);
   });
   if (!ok) {
     port.close();
@@ -110,7 +110,8 @@ async function blobSink(entry: FileEntry): Promise<FileSink> {
       parts.push(data as Uint8Array<ArrayBuffer>);
     },
     async close() {
-      const blob = new Blob(parts, { type: entry.type || "application/octet-stream" });
+      // Generic type on purpose, so no browser renames the file to match its type.
+      const blob = new Blob(parts, { type: "application/octet-stream" });
       parts = [];
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

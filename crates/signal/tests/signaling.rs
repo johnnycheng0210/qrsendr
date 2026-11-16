@@ -104,8 +104,15 @@ async fn guest_disconnect_notifies_host_and_guest_can_reconnect() {
     assert_eq!(recv(&mut host).await["type"], "peer-left");
 
     let mut guest = connect(&addr).await;
-    send(&mut guest, json!({"type": "reconnect", "roomId": room, "token": guest_token})).await;
-    assert_eq!(recv(&mut guest).await, json!({"type": "reconnected", "role": "guest", "peerPresent": true}));
+    send(
+        &mut guest,
+        json!({"type": "reconnect", "roomId": room, "token": guest_token}),
+    )
+    .await;
+    assert_eq!(
+        recv(&mut guest).await,
+        json!({"type": "reconnected", "role": "guest", "peerPresent": true})
+    );
     assert_eq!(recv(&mut host).await["type"], "peer-joined");
 
     send(&mut guest, json!({"type": "signal", "data": {"kind": "restart"}})).await;
@@ -119,7 +126,11 @@ async fn reconnect_replaces_a_stale_connection() {
 
     // The phone comes back before the server noticed the old socket died.
     let mut guest = connect(&addr).await;
-    send(&mut guest, json!({"type": "reconnect", "roomId": room, "token": guest_token})).await;
+    send(
+        &mut guest,
+        json!({"type": "reconnect", "roomId": room, "token": guest_token}),
+    )
+    .await;
     assert_eq!(recv(&mut guest).await["type"], "reconnected");
     assert_eq!(recv(&mut old_guest).await["type"], "__closed");
     assert_eq!(recv(&mut host).await["type"], "peer-joined");
@@ -137,18 +148,32 @@ async fn host_can_reconnect_and_wrong_token_is_refused() {
     assert_eq!(recv(&mut guest).await["type"], "peer-left");
 
     let mut thief = connect(&addr).await;
-    send(&mut thief, json!({"type": "reconnect", "roomId": room, "token": "f".repeat(32)})).await;
+    send(
+        &mut thief,
+        json!({"type": "reconnect", "roomId": room, "token": "f".repeat(32)}),
+    )
+    .await;
     assert_eq!(recv(&mut thief).await["code"], "forbidden");
 
     let mut host = connect(&addr).await;
-    send(&mut host, json!({"type": "reconnect", "roomId": room, "token": host_token})).await;
-    assert_eq!(recv(&mut host).await, json!({"type": "reconnected", "role": "host", "peerPresent": true}));
+    send(
+        &mut host,
+        json!({"type": "reconnect", "roomId": room, "token": host_token}),
+    )
+    .await;
+    assert_eq!(
+        recv(&mut host).await,
+        json!({"type": "reconnected", "role": "host", "peerPresent": true})
+    );
     assert_eq!(recv(&mut guest).await["type"], "peer-joined");
 }
 
 #[tokio::test]
 async fn unjoined_rooms_expire_and_the_host_is_told() {
-    let config = Config { room_ttl: Duration::from_millis(200), ..Config::default() };
+    let config = Config {
+        room_ttl: Duration::from_millis(200),
+        ..Config::default()
+    };
     let (addr, state) = start(config).await;
     let mut host = connect(&addr).await;
     send(&mut host, json!({"type": "create"})).await;
@@ -178,9 +203,16 @@ async fn oversized_messages_close_the_connection() {
     let (addr, _) = start(Config::default()).await;
     let mut ws = connect(&addr).await;
     let huge = "x".repeat(200 * 1024);
-    let _ = ws.send(Message::Text(json!({"type": "signal", "data": huge}).to_string().into())).await;
+    let _ = ws
+        .send(Message::Text(
+            json!({"type": "signal", "data": huge}).to_string().into(),
+        ))
+        .await;
     let next = tokio::time::timeout(Duration::from_secs(3), ws.next()).await.unwrap();
-    assert!(matches!(next, None | Some(Err(_)) | Some(Ok(Message::Close(_)))), "{next:?}");
+    assert!(
+        matches!(next, None | Some(Err(_)) | Some(Ok(Message::Close(_)))),
+        "{next:?}"
+    );
 }
 
 #[tokio::test]
@@ -215,7 +247,10 @@ async fn serves_client_config_and_health() {
     assert!(body.contains("no-referrer"), "{body}");
     let json_start = body.find("\r\n\r\n").unwrap() + 4;
     let config: Value = serde_json::from_str(&body[json_start..]).unwrap();
-    assert_eq!(config, json!({"iceServers": [], "publicOrigin": "http://192.168.1.20:8787", "roomTtlMs": 600_000}));
+    assert_eq!(
+        config,
+        json!({"iceServers": [], "publicOrigin": "http://192.168.1.20:8787", "roomTtlMs": 600_000})
+    );
     assert!(http_get(&addr, "/healthz").await.ends_with("ok"));
 }
 
@@ -225,7 +260,11 @@ async fn serves_the_spa_with_fallback_to_index() {
     std::fs::create_dir_all(dir.join("assets")).unwrap();
     std::fs::write(dir.join("index.html"), "<!doctype html>INDEX").unwrap();
     std::fs::write(dir.join("assets/app.js"), "console.log(1)").unwrap();
-    let (addr, _) = start(Config { static_dir: Some(dir.clone()), ..Config::default() }).await;
+    let (addr, _) = start(Config {
+        static_dir: Some(dir.clone()),
+        ..Config::default()
+    })
+    .await;
     assert!(http_get(&addr, "/").await.ends_with("INDEX"));
     assert!(http_get(&addr, "/r/0123456789abcdef").await.ends_with("INDEX"));
     assert!(http_get(&addr, "/assets/app.js").await.ends_with("console.log(1)"));
