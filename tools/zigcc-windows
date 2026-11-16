@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Cross-linker for x86_64-pc-windows-gnu via zig (see README "Windows build").
+# Needs zig >= 0.14 (0.13 has a duplicate ___chkstk_ms bug).
+ZIG="${ZIG_WINDOWS:-$HOME/.local/opt/zig-x86_64-linux-0.14.1/zig}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+out=()
+for a in "$@"; do case "$a" in
+  --target=*|-Wl,-O1|-lgcc|-l:libpthread.a|-lmsvcrt|-Wl,--disable-auto-image-base|-Wl,--dynamicbase|-Wl,--nxcompat|-Wl,--high-entropy-va) ;;
+  -lgcc_eh) out+=("-lunwind") ;;  # zig ships LLVM libunwind instead of libgcc_eh
+  -lsynchronization) out+=("$HERE/win-lib/libsynchronization.a") ;;  # zig's mingw lacks this import lib
+  *) out+=("$a");;
+esac; done
+exec "$ZIG" cc -target x86_64-windows-gnu "${out[@]}"
