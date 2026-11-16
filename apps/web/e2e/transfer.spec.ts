@@ -1,0 +1,194 @@
+import { expect, pair, openReceiver, receivedFolder, sha256File, test, type TestFile } from "./fixtures.ts";
+
+const MB = 1024 * 1024;
+
+function expectFolderMatches(received: Record<string, { size: number; sha256: string }>, sent: TestFile[]): void {
+  expect(Object.keys(received).sort()).toEqual(sent.map((f) => f.name).sort());
+  for (const file of sent) {
+    expect(received[file.name], file.name).toEqual({ size: file.size, sha256: file.sha256 });
+  }
+}
+
+test.describe("pairing", () => {
+  test("phone and PC connect within 3 seconds of scanning", async ({ pc, phone }) => {
+    const ms = await pair(pc, phone);
+    console.log(`  paired in ${ms} ms`);
+    expect(ms).toBeLessThan(3000);
+  });
+
+  test("a used QR code can't be used by a second phone", async ({ pc, phone, phoneBrowser }) => {
+    const url = await openReceiver(pc);
+    await phone.goto(url);
+    await expect(phone.getByText("Connected to PC")).toBeVisible();
+    const other = await phoneBrowser.newPage();
+    await other.goto(url);
+    await expect(other.getByTestId("ended")).toContainText("Another device already used this code");
+    await other.close();
+  });
+
+  test("an unknown room shows a clear error", async ({ phone }) => {
+    await phone.goto(`/r/${"0".repeat(32)}`);
+    await expect(phone.getByTestId("ended")).toContainText("expired or was never valid");
+  });
+
+  test("a malformed link shows a clear error", async ({ phone }) => {
+    await phone.goto("/r/not-a-room");
+    await expect(phone.getByTestId("not-found")).toBeVisible();
+  });
+});
+
+test.describe("transfer", () => {
+  test("sends several files into the chosen folder, byte for byte", async ({ pc, phone, files }) => {
+    const sent = [
+      files.create("IMG_0001.HEIC", 3 * MB + 12345),
+      files.create("IMG_0002.MOV", 24 * MB + 7),
+      files.create("empty.txt", 0),
+      files.create("exact-chunk.bin", 64 * 1024),
+      files.createText("notes ünïcödé.txt", "hello from the phone ✓\n"),
+    ];
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles(sent.map((f) => f.path));
+    await expect(phone.getByTestId("send-awaiting-accept")).toBeVisible();
+
+    const incoming = pc.getByTestId("incoming");
+    await expect(incoming).toContainText("iPhone wants to send 5 files");
+    await expect(incoming).toContainText("IMG_0001.HEIC");
+    await pc.getByTestId("accept-folder").click();
+
+    await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 5 files to “Received”");
+    await expect(phone.getByTestId("send-complete")).toContainText("Sent 5 files");
+    expectFolderMatches(await receivedFolder(pc), sent);
+  });
+
+  test("a second batch reuses the folder and never overwrites existing files", async ({ pc, phone, files }) => {
+    const first = files.create("photo.jpg", 200_000);
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles([first.path]);
+    await pc.getByTestId("accept-folder").click();
+    await expect(pc.getByTestId("transfer-complete")).toBeVisible();
+    await pc.getByTestId("dismiss").click();
+    await phone.getByTestId("dismiss").click();
+
+    // Same name again: the PC keeps the old one and saves "photo (1).jpg".
+    const second = files.create("photo.jpg", 300_000);
+    await phone.getByTestId("pick-files").setInputFiles([second.path]);
+    await expect(pc.getByTestId("accept-folder")).toContainText("Accept: save to “Received”");
+    await pc.getByTestId("accept-folder").click();
+    await expect(pc.getByTestId("transfer-complete")).toBeVisible();
+    const received = await receivedFolder(pc);
+    expect(received["photo.jpg"]?.sha256).toBe(first.sha256);
+    expect(received["photo (1).jpg"]?.sha256).toBe(second.sha256);
+  });
+
+  test("declining on the PC tells the phone", async ({ pc, phone, files }) => {
+    const f = files.create("secret.png", 1000);
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles([f.path]);
+    await pc.getByTestId("decline").click();
+    await expect(phone.getByTestId("send-rejected")).toContainText("Declined on the PC");
+    expect(await receivedFolder(pc)).toEqual({});
+  });
+
+  test("the phone can cancel mid-transfer and the partial file is removed", async ({ pc, phone, files }) => {
+    const big = files.create("big.mov", 400 * MB);
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles([big.path]);
+    await pc.getByTestId("accept-folder").click();
+    await expect(phone.getByTestId("send-sending")).toBeVisible();
+    await phone.getByTestId("cancel").click();
+    await expect(pc.getByTestId("transfer-rejected")).toContainText("Cancelled by sender");
+    await expect.poll(async () => Object.keys(await receivedFolder(pc))).toEqual([]);
+  });
+
+  for (const mode of ["blob", "stream"] as const) {
+    test(`falls back to browser downloads (${mode})`, async ({ pc, phone, files, senderBrowser }) => {
+      test.skip(mode === "stream" && senderBrowser === "webkit", "download mode is independent of the phone's browser");
+      const sent = [files.create("a.heic", 5 * MB + 3), files.create("b.mov", 12 * MB)];
+      await pair(pc, phone, `?save=${mode}`);
+      await phone.getByTestId("pick-files").setInputFiles(sent.map((f) => f.path));
+      const downloads: Promise<import("@playwright/test").Download>[] = [];
+      for (let i = 0; i < sent.length; i++) downloads.push(pc.waitForEvent("download", { predicate: () => true }));
+      const all: import("@playwright/test").Download[] = [];
+      pc.on("download", (d) => all.push(d));
+      await pc.getByTestId("accept-download").click();
+      await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 2 files to your Downloads");
+      await expect.poll(() => all.length).toBe(2);
+      for (const download of all) {
+        const file = sent.find((f) => f.name === download.suggestedFilename());
+        expect(file, download.suggestedFilename()).toBeTruthy();
+        const path = await download.path();
+        expect(await sha256File(path)).toBe(file!.sha256);
+      }
+    });
+  }
+});
+
+test.describe("resilience", () => {
+  test("resumes after the phone locks mid-transfer (both connections drop)", async ({ pc, phone, files }) => {
+    const video = files.create("IMG_0420.MOV", 150 * MB);
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles([video.path]);
+    await pc.getByTestId("accept-folder").click();
+    await expect(phone.getByTestId("send-sending")).toBeVisible();
+    await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(30 * MB);
+
+    const before = await pc.evaluate(() => (window as any).__pcdrop.progress().received as number);
+    await phone.evaluate(() => (window as any).__pcdrop.simulateDrop());
+    await expect(pc.getByTestId("transfer-complete")).toBeVisible({ timeout: 60_000 });
+    await expect(phone.getByTestId("send-complete")).toBeVisible();
+    expect(before).toBeLessThan(video.size);
+    expectFolderMatches(await receivedFolder(pc), [video]);
+  });
+
+  test("resumes after the direct link drops on the PC side", async ({ pc, phone, files }) => {
+    const video = files.create("clip.mov", 100 * MB);
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles([video.path]);
+    await pc.getByTestId("accept-folder").click();
+    await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(20 * MB);
+    await pc.evaluate(() => (window as any).__pcdrop.simulateDrop());
+    await expect(pc.getByTestId("transfer-complete")).toBeVisible({ timeout: 60_000 });
+    expectFolderMatches(await receivedFolder(pc), [video]);
+  });
+
+  test("survives repeated drops", async ({ pc, phone, files }) => {
+    const video = files.create("long.mov", 120 * MB);
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles([video.path]);
+    await pc.getByTestId("accept-folder").click();
+    for (const threshold of [15, 45, 80]) {
+      await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(threshold * MB);
+      await phone.evaluate(() => (window as any).__pcdrop.simulateDrop());
+    }
+    await expect(pc.getByTestId("transfer-complete")).toBeVisible({ timeout: 60_000 });
+    expectFolderMatches(await receivedFolder(pc), [video]);
+  });
+
+  test("the PC shows a clear error when the network blocks direct connections", async ({ pc, phone }) => {
+    // Block ICE by handing the phone no usable candidates: drop every candidate signal.
+    await phone.addInitScript(() => {
+      const Original = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends Original {
+        constructor(config?: RTCConfiguration) {
+          super(config);
+          Object.defineProperty(this, "onicecandidate", { set() {}, get() { return null; } });
+        }
+        override addIceCandidate(): Promise<void> {
+          return Promise.resolve();
+        }
+      } as typeof RTCPeerConnection;
+    });
+    await pc.addInitScript(() => {
+      const Original = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends Original {
+        override addIceCandidate(): Promise<void> {
+          return Promise.resolve();
+        }
+      } as typeof RTCPeerConnection;
+    });
+    const url = await openReceiver(pc);
+    await phone.goto(url);
+    await expect(pc.getByTestId("blocked")).toBeVisible({ timeout: 30_000 });
+    await expect(pc.getByTestId("blocked")).toContainText("blocking the connection");
+  });
+});
