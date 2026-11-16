@@ -1,0 +1,9 @@
+*.log
+.DS_Store
+.cargo/config.toml
+.env*.local
+dist/
+node_modules/
+playwright-report/
+target/
+test-results/
