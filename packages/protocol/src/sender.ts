@@ -111,8 +111,14 @@ export class TransferSender {
    */
   attach(channel: DataChannelLike): void {
     this.detach();
-    if (this.isFinished) return;
+    if (this._state === "complete") return;
     this.channel = new BackpressuredChannel(channel, this.backpressure);
+    if (this.isFinished) {
+      // Cancelled or failed while the link was down: the receiver may never have heard.
+      // Say it again (harmless if it did), so it doesn't wait for chunks that won't come.
+      this.sendControl({ type: "reject", transferId: this.transferId, reason: this._detail ?? "Cancelled" });
+      return;
+    }
     if (this._state === "awaiting-accept") {
       // Re-announcing after a reconnect is harmless: receivers ignore a manifest they already have.
       this.sendControl(this.manifest());
@@ -136,7 +142,17 @@ export class TransferSender {
 
   /** Feed a control message from the receiver. Messages for other transfers are ignored. */
   handleControl(message: ControlMessage): void {
-    if (!("transferId" in message) || message.transferId !== this.transferId || this.isFinished) return;
+    if (!("transferId" in message) || message.transferId !== this.transferId) return;
+    if (this.isFinished) {
+      // The receiver confirms it saved everything, even though we gave up (our cancel crossed
+      // its confirmation): the files did arrive, so that is the true outcome.
+      if (message.type === "done" && this._state !== "complete") return this.finish("complete");
+      // The receiver still thinks this transfer is on (it missed our reject): repeat it.
+      if ((message.type === "resume" || message.type === "accept") && this._state !== "complete") {
+        this.sendControl({ type: "reject", transferId: this.transferId, reason: this._detail ?? "Cancelled" });
+      }
+      return;
+    }
     switch (message.type) {
       case "accept":
         if (this._state === "awaiting-accept") this.start(new Map());

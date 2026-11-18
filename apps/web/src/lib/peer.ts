@@ -44,8 +44,13 @@ type Signal =
   | { kind: "answer"; sid: string; sdp: string }
   /** Answerer → offerer: the network path broke; please ICE-restart the existing connection. */
   | { kind: "ice-restart" }
-  | { kind: "candidate"; sid: string; candidate: RTCIceCandidateInit | null }
-  | { kind: "restart" };
+  /**
+   * Answerer → offerer: please (re)connect. Soft requests (automatic retries) are ignored
+   * while the offerer is already trying or has concluded the network is blocked; `force`
+   * (the user asked) always starts over.
+   */
+  | { kind: "restart"; force?: boolean }
+  | { kind: "candidate"; sid: string; candidate: RTCIceCandidateInit | null };
 
 const CHANNEL_LABEL = "pcdrop";
 
@@ -108,11 +113,14 @@ export class PeerLink {
     return { kind: classifyPath(local?.candidateType, remote?.candidateType, remote?.address), rttMs };
   }
 
-  /** Offerer: (re)negotiate from scratch. Answerer: ask the offerer to do so. */
-  async start(): Promise<void> {
+  /**
+   * Offerer: (re)negotiate from scratch. Answerer: ask the offerer to do so; `force` when
+   * the user asked, so it interrupts an attempt in progress.
+   */
+  async start(force = false): Promise<void> {
     if (this.disposed) return;
     if (this.options.role === "answerer") {
-      this.handlers.sendSignal({ kind: "restart" });
+      this.handlers.sendSignal(force ? { kind: "restart", force: true } : { kind: "restart" });
       return;
     }
     const pc = this.reset();
@@ -136,9 +144,14 @@ export class PeerLink {
     const signal = data as Signal;
     try {
       switch (signal.kind) {
-        case "restart":
-          if (this.options.role === "offerer" && (this._state !== "connected" || !this.openChannel)) await this.start();
+        case "restart": {
+          if (this.options.role !== "offerer") return;
+          if (this._state === "connected" && this.openChannel) return; // fine as it is
+          const busy = this._state === "connecting" || this._state === "blocked";
+          if (busy && !signal.force) return; // let the current attempt (or verdict) stand
+          await this.start();
           return;
+        }
         case "ice-restart": {
           if (this.options.role !== "offerer") return;
           const pc = this.pc;
@@ -329,6 +342,8 @@ export class PeerLink {
       const pc = this.pc;
       // Signaling completed (both sides exchanged descriptions) but no direct path was found.
       if (pc && pc.remoteDescription) this.setState("blocked");
+      // Our offer was never answered (lost while the other side's socket was down): try again.
+      else if (pc && this.options.role === "offerer") void this.start();
     }, this.connectTimeoutMs);
   }
 

@@ -213,7 +213,10 @@ export class TransferReceiver {
         else if (this._state === "receiving" && !this.doneRequested) this.onDone();
         return;
       case "reject":
-        if (!this.isFinished) {
+        if (this._state === "complete") {
+          // A cancel that crossed our "all saved" in flight: everything did arrive, say so again.
+          this.send({ type: "done", transferId: this.transferId });
+        } else if (!this.isFinished) {
           const reason = message.reason ?? "Cancelled by sender";
           this.abortAll(reason);
           this.setState("rejected", reason);

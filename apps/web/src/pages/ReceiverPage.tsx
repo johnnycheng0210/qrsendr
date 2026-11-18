@@ -103,7 +103,7 @@ export function ReceiverPage() {
       dir = await chooseFolder();
       if (!dir) return;
     } else if (!(await ensureWritable(dir))) {
-      return; // the user declined to let us write there again
+      throw new Error(`PC Drop needs permission to save into “${dir.name}”. Allow it, choose another folder, or save to Downloads.`);
     }
     session.accept({ kind: "folder", dir });
     if (always) session.setAutoAccept({ kind: "folder", dir });
@@ -165,7 +165,7 @@ export function ReceiverPage() {
         }}
       />
       {dragging && <div className="dropzone">Drop to send to your {device}</div>}
-      {paired && snap.rescan && snap.joinUrl && (
+      {snap.rescan && snap.phase !== "waiting" && snap.joinUrl && (
         <Card center testId="rescan">
           <QrCode value={snap.joinUrl} />
           <Hero
@@ -425,9 +425,19 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
     );
   }
 
+  // A batch stopped part-way keeps the files that fully arrived; say which.
+  const kept = t.savedIds.length;
   return (
     <Card center tone="error" testId={`transfer-${t.state}`}>
       <Hero icon={<AlertIcon size={26} />} title={t.state === "failed" ? "Transfer failed" : "Transfer stopped"} sub={t.detail} />
+      {kept > 0 && (
+        <>
+          <p className="small muted" data-testid="partial-saved">
+            {kept} of {t.manifest.files.length} files arrived completely and were saved.
+          </p>
+          <FileList files={rows.filter((r) => r.status === "done")} limit={4} />
+        </>
+      )}
       <button className="btn btn-block" data-testid="dismiss" onClick={() => session.dismiss()}>
         OK
       </button>

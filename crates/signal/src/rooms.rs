@@ -486,4 +486,75 @@ mod tests {
         assert_eq!(reg.reopen(&id, 2, now).unwrap_err(), RoomError::Forbidden);
         assert_eq!(reg.reopen("nope", 1, now).unwrap_err(), RoomError::NotFound);
     }
+
+    /// Random sequences of every registry operation, checking invariants after each step.
+    #[test]
+    fn random_operation_sequences_keep_invariants() {
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = move |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        for _ in 0..200 {
+            let mut reg: Registry<u64> = Registry::new(Duration::from_secs(60), 8);
+            let start = Instant::now();
+            let mut now = start;
+            let mut rooms: Vec<String> = Vec::new();
+            // Tokens handed out, per room: (token, role, conn that received it).
+            let mut tokens: Vec<(String, String, Role)> = Vec::new();
+            let mut conn: u64 = 0;
+            for _ in 0..300 {
+                conn += 1;
+                match next(9) {
+                    0 => {
+                        if let Ok((id, token)) = reg.create(conn, conn, now) {
+                            tokens.push((id.clone(), token, Role::Host));
+                            rooms.push(id);
+                        }
+                    }
+                    1 | 2 if !rooms.is_empty() => {
+                        let id = rooms[next(rooms.len() as u64) as usize].clone();
+                        if let Ok(j) = reg.join(&id, conn, conn, now) {
+                            tokens.push((id, j.token, Role::Guest));
+                        }
+                    }
+                    3 | 4 if !tokens.is_empty() => {
+                        let (id, token, role) = tokens[next(tokens.len() as u64) as usize].clone();
+                        if let Ok(r) = reg.reconnect(&id, &token, conn, conn, now) {
+                            assert_eq!(r.role, role, "a token always maps back to the role it was issued for");
+                        }
+                    }
+                    5 if !rooms.is_empty() => {
+                        let id = &rooms[next(rooms.len() as u64) as usize];
+                        let role = if next(2) == 0 { Role::Host } else { Role::Guest };
+                        reg.leave(id, role, next(conn + 1), now);
+                    }
+                    6 if !rooms.is_empty() => {
+                        let id = &rooms[next(rooms.len() as u64) as usize];
+                        let _ = reg.reopen(id, next(conn + 1), now);
+                    }
+                    7 => now += Duration::from_secs(next(40)),
+                    _ => {
+                        reg.sweep(now);
+                    }
+                }
+                // Invariants: capacity holds; a room's two connected sides see each other.
+                assert!(reg.len() <= 8);
+                for (id, room) in &reg.rooms {
+                    if let (Some((h, _)), Some((g, _))) =
+                        (&room.host.conn, room.guest.as_ref().and_then(|g| g.conn.as_ref()))
+                    {
+                        assert_eq!(reg.rooms[id].peer(Role::Host).copied(), Some(*g));
+                        assert_eq!(reg.rooms[id].peer(Role::Guest).copied(), Some(*h));
+                        assert_ne!(room.host.token, room.guest.as_ref().unwrap().token);
+                    }
+                    if room.guest.is_none() {
+                        assert!(!room.reopened, "only a paired room can be reopened");
+                    }
+                }
+            }
+        }
+    }
 }

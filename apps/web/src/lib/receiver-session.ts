@@ -63,7 +63,12 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
     onChange: ({ incoming, outgoing, queued }) => this.set({ transfer: incoming, outgoing, queued }),
     onOffer: () => {
       const target = this.getSnapshot().autoAccept;
-      if (target) queueMicrotask(() => this.accept(target));
+      if (!target) return;
+      void (async () => {
+        // Folder access can lapse; asking again needs a click, so fall back to the normal prompt.
+        if (target.kind === "folder" && (await target.dir.queryPermission?.({ mode: "readwrite" })) === "prompt") return;
+        this.accept(target);
+      })();
     },
     maxMessageSize: () => this.peer?.maxMessageSize ?? null,
     onZombieChannel: () => this.peer?.restart(),
@@ -94,6 +99,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
    */
   pairNewPhone(): void {
     this.wasPaired = false;
+    this.guestJoined = false;
     this.clearAwayTimer();
     this.signaling?.send({ kind: "bye" });
     this.hub.endAll("Disconnected on the PC");
@@ -126,8 +132,12 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
           const phase = this.getSnapshot().phase;
           // Nobody scanned in time: quietly put a fresh code on screen.
           if (code === "expired" && phase === "waiting") return this.connect(null);
-          // After pairing, losing the room only matters if the phone needs to re-pair.
-          if (phase === "connected") return;
+          // The server forgot this room (e.g. it restarted) while the direct link is fine:
+          // keep going, and if the link drops later, start over with a fresh code.
+          if (phase === "connected") {
+            this.roomLost = true;
+            return;
+          }
           this.set({ phase: "ended", error: message });
         },
         onMessage: (msg) => {
@@ -143,6 +153,8 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
               break;
             case "peer-joined":
               this.set({ rescan: false });
+              this.guestJoined = true;
+              this.armAwayTimer(); // if this connection attempt goes nowhere, offer the QR code
               if (msg.newDevice && this.wasPaired) {
                 // A device scanned the re-shown QR code: it replaces the previous phone.
                 this.hub.endAll("Another device connected");
@@ -287,7 +299,24 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
 
   /** Paired at least once with the current room (so a fresh join means a different device). */
   private wasPaired = false;
+  /** A phone joined this room (it may never have connected). */
+  private guestJoined = false;
+  /** The server no longer has our room; re-pairing needs a new one. */
+  private roomLost = false;
   private awayTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * The direct link is down (or a phone joined but hasn't connected yet). If it isn't up
+   * soon, whatever signaling says, put the QR code up so the phone (or another) can scan
+   * back in. Only a working link cancels this.
+   */
+  private armAwayTimer(): void {
+    if (!(this.wasPaired || this.guestJoined) || this.awayTimer !== null || this.disposed) return;
+    this.awayTimer = setTimeout(() => {
+      this.awayTimer = null;
+      if (this.peer?.state !== "connected" && !this.disposed) this.showQr();
+    }, PHONE_AWAY_QR_MS);
+  }
 
   private clearAwayTimer(): void {
     if (this.awayTimer !== null) clearTimeout(this.awayTimer);
@@ -300,13 +329,13 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
       this.wasPaired = true;
       this.clearAwayTimer();
       this.set({ rescan: false });
-    } else if (this.wasPaired && this.awayTimer === null) {
-      // The direct link is down. If it isn't back soon, whatever signaling says, put the
-      // QR code up so the phone (or another) can scan back in. Only a working link cancels this.
-      this.awayTimer = setTimeout(() => {
-        this.awayTimer = null;
-        if (this.peer?.state !== "connected" && !this.disposed) this.showQr();
-      }, PHONE_AWAY_QR_MS);
+    } else if (this.roomLost && state === "disconnected") {
+      // Can't re-pair through a room the server forgot: show a brand-new code.
+      this.roomLost = false;
+      this.pairNewPhone();
+      return;
+    } else {
+      this.armAwayTimer();
     }
     this.stopPathWatch?.();
     this.stopPathWatch = null;

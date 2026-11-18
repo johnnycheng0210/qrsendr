@@ -42,3 +42,12 @@ test.describe("other PC browsers", () => {
     await expect(phone.getByTestId("unsupported")).toBeVisible();
   });
 });
+
+test("the picker lab records what iOS hands over", async ({ phone, files }) => {
+  const clip = files.create("IMG_0001.MOV", 50_000);
+  await phone.goto("/lab");
+  await phone.getByText("video/* only").click(); // starts the timer, like a tap on the phone
+  await phone.getByLabel("video/* only").setInputFiles([clip.path]);
+  await expect(phone.getByTestId("lab-results")).toContainText("IMG_0001.MOV");
+  await expect(phone.getByTestId("lab-results")).toContainText("video");
+});

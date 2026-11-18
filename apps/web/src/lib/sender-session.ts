@@ -44,6 +44,8 @@ export class SenderSession extends Store<SenderSnapshot> {
   private peer: PeerLink | null = null;
   private nudgeTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setInterval> | null = null;
+  /** The server no longer has our room (it restarted, or the PC re-paired): no way back in. */
+  private roomLost = false;
   private disposed = false;
   private stopPathWatch: (() => void) | null = null;
   private readonly hub = new TransferHub({
@@ -84,14 +86,20 @@ export class SenderSession extends Store<SenderSnapshot> {
           }
         },
         onFatal: (_code, message) => {
-          if (this.peer?.openChannel) return; // already connected directly; the room isn't needed
-          this.set({ phase: "ended", error: message });
+          // Already connected directly: the room isn't needed right now. But if the link
+          // drops later we can't get back in through it, so remember.
+          if (this.peer?.openChannel) {
+            this.roomLost = true;
+            return;
+          }
+          this.end(message);
         },
         onMessage: (msg) => {
           switch (msg.type) {
             case "joined":
               this.set({ phase: "connecting" });
               this.sayHello();
+              this.keepRetrying(); // until the PC actually connects
               break;
             case "reconnected":
               // Back after a drop or a reload. The PC re-offers when it hears we're back; nudge it if not.
@@ -193,7 +201,7 @@ export class SenderSession extends Store<SenderSnapshot> {
   retryConnection(): void {
     this.set({ phase: "connecting" });
     this.signaling?.wake();
-    void this.peer?.start();
+    void this.peer?.start(true);
   }
 
   /** Test hook: the network path breaks while the connection object survives (choppy Wi‑Fi). */
@@ -284,7 +292,9 @@ export class SenderSession extends Store<SenderSnapshot> {
     }
     this.set({ path: null });
     if (state === "blocked") this.set({ phase: "blocked" });
-    else if (state === "disconnected" && phase !== "ended" && phase !== "joining") {
+    else if (state === "disconnected" && this.roomLost) {
+      this.end("Lost contact with your PC. Scan the QR code on your PC to connect again.");
+    } else if (state === "disconnected" && phase !== "ended" && phase !== "joining") {
       this.set({ phase: "reconnecting" });
       this.keepRetrying();
     }

@@ -77,7 +77,9 @@ export function SenderPage({ roomId }: { roomId: string }) {
       <input id={MEDIA_INPUT} className="visually-hidden" type="file" multiple accept="image/*,video/*" tabIndex={-1} aria-label="Choose photos and videos to send" data-testid="pick-media" onChange={(e) => pick(e.currentTarget)} />
       <input id={FILES_INPUT} className="visually-hidden" type="file" multiple tabIndex={-1} aria-label="Choose files to send" data-testid="pick-files" onChange={(e) => pick(e.currentTarget)} />
 
-      {snap.phase === "reconnecting" && <ReconnectCard key={snap.offline ? "offline" : "reconnecting"} snap={snap} session={session} />}
+      {(snap.phase === "reconnecting" || snap.phase === "connecting" || snap.phase === "joining") && (
+        <ReconnectCard key={`${snap.phase}-${snap.offline}`} snap={snap} />
+      )}
       {inc && <IncomingCard key={`${inc.manifest.transferId}-${inc.state}`} snap={snap} session={session} />}
       {out && (
         <OutgoingCard
@@ -119,7 +121,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
         </p>
       )}
       {!out && !inc && snap.phase === "connected" && <Picker key="picker" onPick={() => (pickStarted.current = performance.now())} />}
-      {!out && !inc && snap.phase !== "connected" && snap.phase !== "reconnecting" && <StatusCard key={snap.phase} snap={snap} session={session} />}
+      {!out && !inc && !["connected", "reconnecting", "connecting", "joining"].includes(snap.phase) && <StatusCard key={snap.phase} snap={snap} session={session} />}
     </Shell>
   );
 }
@@ -170,7 +172,7 @@ function useSecondsSinceMount(): number {
 }
 
 /** Can't reach the PC (yet). Says why as soon as we know, and offers a way out. */
-function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: SenderSession }) {
+function ReconnectCard({ snap }: { snap: SenderSnapshot }) {
   const seconds = useSecondsSinceMount();
   if (snap.offline) {
     return (
@@ -180,7 +182,11 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
     );
   }
   if (seconds < 15) {
-    return (
+    return snap.phase !== "reconnecting" ? (
+      <Card center testId="connecting">
+        <Spinner label="Connecting to your PC…" />
+      </Card>
+    ) : (
       <Card center tone="warn" testId="reconnecting">
         <Spinner label="Reconnecting to your PC…" />
       </Card>

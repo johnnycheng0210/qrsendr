@@ -10,6 +10,9 @@ describe("route", () => {
     expect(route(`/r/${id}`)).toEqual({ page: "sender", roomId: id.toLowerCase() });
     expect(route(`/r/${id}/`)).toEqual({ page: "sender", roomId: id.toLowerCase() });
   });
+  it("maps /lab to the picker lab", () => {
+    expect(route("/lab")).toEqual({ page: "lab" });
+  });
   it.each(["/r/short", "/r/", "/x", "/r/0123456789abcdef0123456789abcdefg"])("rejects %s", (path) => {
     expect(route(path)).toEqual({ page: "not-found" });
   });

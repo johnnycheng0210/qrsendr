@@ -74,5 +74,13 @@ export class TransferRouter {
     }
     if (this._outgoing?.transferId === message.transferId) this._outgoing.handleControl(message);
     else if (this._incoming?.transferId === message.transferId) this._incoming.handleControl(message);
+    else if (message.type === "resume" || message.type === "accept") {
+      // The other side wants to continue a transfer we don't have (this page was reloaded,
+      // or we're a different device now). Tell it, so it stops waiting.
+      trySend(
+        this.channel,
+        encodeControl({ type: "reject", transferId: message.transferId, reason: "The other device no longer has this transfer" }),
+      );
+    }
   }
 }
