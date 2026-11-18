@@ -36,11 +36,14 @@ export interface SenderSnapshot {
 
 /** If the PC hasn't re-offered this long after we're back, ask it to. */
 const RESTART_NUDGE_MS = 1500;
+/** While the direct link is down, ask the PC to reconnect this often (cheap: one small message). */
+const RETRY_EVERY_MS = 5000;
 
 export class SenderSession extends Store<SenderSnapshot> {
   private signaling: SignalingClient | null = null;
   private peer: PeerLink | null = null;
   private nudgeTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setInterval> | null = null;
   private disposed = false;
   private stopPathWatch: (() => void) | null = null;
   private readonly hub = new TransferHub({
@@ -193,6 +196,16 @@ export class SenderSession extends Store<SenderSnapshot> {
     void this.peer?.start();
   }
 
+  /** Test hook: the network path breaks while the connection object survives (choppy Wi‑Fi). */
+  simulateBlip(): void {
+    this.peer?.simulateBlip();
+  }
+
+  /** Diagnostics: how often the link was rebuilt vs repaired in place. */
+  linkStats(): { negotiations: number; iceRestarts: number } | null {
+    return this.peer ? { ...this.peer.stats } : null;
+  }
+
   /** Test hook: behave as if the phone locked (both connections die) and then woke up. */
   simulateDrop(): void {
     this.peer?.simulateDrop();
@@ -203,6 +216,7 @@ export class SenderSession extends Store<SenderSnapshot> {
     this.disposed = true;
     this.stopPathWatch?.();
     this.clearNudge();
+    this.stopRetrying();
     document.removeEventListener("visibilitychange", this.onVisibility);
     window.removeEventListener("pageshow", this.onVisibility);
     window.removeEventListener("online", this.onVisibility);
@@ -239,6 +253,7 @@ export class SenderSession extends Store<SenderSnapshot> {
     if (inc && !inc.isFinished) inc.reject(message);
     guestRoom.save(this.roomId, null);
     this.clearNudge();
+    this.stopRetrying();
     this.peer?.close();
     this.signaling?.close();
     this.set({ phase: "ended", error: message });
@@ -262,12 +277,35 @@ export class SenderSession extends Store<SenderSnapshot> {
     this.stopPathWatch?.();
     this.stopPathWatch = null;
     if (state === "connected") {
+      this.stopRetrying();
       this.set({ phase: "connected", error: null });
       this.stopPathWatch = watchPath(() => this.peer, (path) => this.set({ path }));
       return;
     }
     this.set({ path: null });
     if (state === "blocked") this.set({ phase: "blocked" });
-    else if (state === "disconnected" && phase !== "ended" && phase !== "joining") this.set({ phase: "reconnecting" });
+    else if (state === "disconnected" && phase !== "ended" && phase !== "joining") {
+      this.set({ phase: "reconnecting" });
+      this.keepRetrying();
+    }
+  }
+
+  /**
+   * Until the link is back: wake the signaling socket (it also retries by itself) and
+   * ask the PC for a fresh connection. Not needed while an in-place repair is running
+   * (the channel is still open then).
+   */
+  private keepRetrying(): void {
+    if (this.retryTimer !== null) return;
+    this.retryTimer = setInterval(() => {
+      if (this.disposed || this.getSnapshot().phase === "ended") return this.stopRetrying();
+      this.signaling?.wake();
+      if (!this.peer?.openChannel && this.signaling?.isOpen) void this.peer?.start();
+    }, RETRY_EVERY_MS);
+  }
+
+  private stopRetrying(): void {
+    if (this.retryTimer !== null) clearInterval(this.retryTimer);
+    this.retryTimer = null;
   }
 }

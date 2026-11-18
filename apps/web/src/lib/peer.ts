@@ -33,12 +33,17 @@ export interface PeerOptions {
   iceServers: RTCIceServer[];
   /** No direct connection within this long means the network blocks device-to-device traffic. */
   connectTimeoutMs?: number;
-  /** How long a "disconnected" connection may recover on its own before we renegotiate. */
+  /** How long a "disconnected" connection may recover on its own before we repair it. */
   disconnectGraceMs?: number;
+  /** How long an ICE restart may take before we rebuild the connection from scratch. */
+  iceRestartTimeoutMs?: number;
 }
 
 type Signal =
-  | { kind: "offer" | "answer"; sid: string; sdp: string }
+  | { kind: "offer"; sid: string; sdp: string; iceRestart?: boolean }
+  | { kind: "answer"; sid: string; sdp: string }
+  /** Answerer → offerer: the network path broke; please ICE-restart the existing connection. */
+  | { kind: "ice-restart" }
   | { kind: "candidate"; sid: string; candidate: RTCIceCandidateInit | null }
   | { kind: "restart" };
 
@@ -51,10 +56,14 @@ export class PeerLink {
   private pendingCandidates: RTCIceCandidateInit[] = [];
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
+  private iceRestartTimer: ReturnType<typeof setTimeout> | null = null;
   private _state: PeerState = "idle";
+  /** Counters for diagnostics and tests. */
+  readonly stats = { negotiations: 0, iceRestarts: 0 };
   private disposed = false;
   private readonly connectTimeoutMs: number;
   private readonly disconnectGraceMs: number;
+  private readonly iceRestartTimeoutMs: number;
 
   constructor(
     private readonly options: PeerOptions,
@@ -62,6 +71,7 @@ export class PeerLink {
   ) {
     this.connectTimeoutMs = options.connectTimeoutMs ?? 15_000;
     this.disconnectGraceMs = options.disconnectGraceMs ?? 4_000;
+    this.iceRestartTimeoutMs = options.iceRestartTimeoutMs ?? 8_000;
   }
 
   get state(): PeerState {
@@ -106,6 +116,7 @@ export class PeerLink {
       return;
     }
     const pc = this.reset();
+    this.stats.negotiations++;
     const channel = pc.createDataChannel(CHANNEL_LABEL, { ordered: true });
     this.bindChannel(channel);
     try {
@@ -126,10 +137,34 @@ export class PeerLink {
     try {
       switch (signal.kind) {
         case "restart":
-          if (this.options.role === "offerer" && this._state !== "connected") await this.start();
+          if (this.options.role === "offerer" && (this._state !== "connected" || !this.openChannel)) await this.start();
           return;
+        case "ice-restart": {
+          if (this.options.role !== "offerer") return;
+          const pc = this.pc;
+          if (!pc || !this.openChannel) await this.start();
+          else if (this.iceRestartTimer === null) this.recover();
+          else await this.sendIceRestartOffer(pc);
+          return;
+        }
         case "offer": {
           if (this.options.role !== "answerer") return;
+          const existing = this.pc;
+          if (existing && signal.sid === this.sid && existing.signalingState === "stable") {
+            // Renegotiation of the connection we already have (an ICE restart): keep it,
+            // and with it the data channel and everything in flight.
+            await existing.setRemoteDescription({ type: "offer", sdp: signal.sdp });
+            const answer = await existing.createAnswer();
+            if (existing !== this.pc) return;
+            await existing.setLocalDescription(answer);
+            this.handlers.sendSignal({ kind: "answer", sid: this.sid, sdp: existing.localDescription!.sdp });
+            return;
+          }
+          if (signal.iceRestart) {
+            // We no longer have that connection (e.g. this page reloaded): rebuild instead.
+            this.handlers.sendSignal({ kind: "restart" });
+            return;
+          }
           const pc = this.reset(signal.sid);
           await pc.setRemoteDescription({ type: "offer", sdp: signal.sdp });
           await this.flushCandidates(pc);
@@ -161,6 +196,11 @@ export class PeerLink {
     } catch (err) {
       console.warn("[pcdrop] signal handling failed", err);
     }
+  }
+
+  /** Behave as if the network path broke while the connection stayed up. Test hook. */
+  simulateBlip(): void {
+    this.recover();
   }
 
   /** Tear down the current connection (as if the network dropped). Test hook. */
@@ -219,19 +259,57 @@ export class PeerLink {
     const state = pc.connectionState ?? pc.iceConnectionState;
     const ice = pc.iceConnectionState;
     if (state === "failed" || ice === "failed") {
-      this.restart();
+      this.recover();
     } else if (state === "disconnected" || ice === "disconnected") {
+      // Short blips (a choppy Wi‑Fi moment) usually heal by themselves; give them a moment.
       if (this.graceTimer === null) {
         this.graceTimer = setTimeout(() => {
           this.graceTimer = null;
           if (pc === this.pc && (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed")) {
-            this.restart();
+            this.recover();
           }
         }, this.disconnectGraceMs);
       }
-    } else if (state === "connected" || ice === "connected" || ice === "completed") {
+    } else if (ice === "connected" || ice === "completed") {
       if (this.graceTimer !== null) clearTimeout(this.graceTimer);
-      this.graceTimer = null;
+      if (this.iceRestartTimer !== null) clearTimeout(this.iceRestartTimer);
+      this.graceTimer = this.iceRestartTimer = null;
+      if (this.openChannel && this._state !== "connected") this.setState("connected"); // repaired in place
+    }
+  }
+
+  /**
+   * The network path is broken. First try to repair it in place with an ICE restart:
+   * the connection, its data channel and every byte in flight survive, so transfers
+   * just pause and continue. Only if that fails do we rebuild from scratch (and the
+   * transfer protocol resumes from the last chunk received).
+   */
+  private recover(): void {
+    const pc = this.pc;
+    if (!pc || !this.openChannel) return this.restart();
+    if (this.iceRestartTimer !== null) return; // already repairing
+    this.setState("disconnected");
+    this.stats.iceRestarts++;
+    this.iceRestartTimer = setTimeout(() => {
+      this.iceRestartTimer = null;
+      if (pc === this.pc && pc.iceConnectionState !== "connected" && pc.iceConnectionState !== "completed") this.restart();
+    }, this.iceRestartTimeoutMs);
+    if (this.options.role === "offerer") void this.sendIceRestartOffer(pc);
+    else this.handlers.sendSignal({ kind: "ice-restart" });
+  }
+
+  private async sendIceRestartOffer(pc: RTCPeerConnection): Promise<void> {
+    try {
+      if (pc.signalingState !== "stable") return; // an offer is already out
+      pc.restartIce();
+      const offer = await pc.createOffer({ iceRestart: true });
+      if (pc !== this.pc) return;
+      await pc.setLocalDescription(offer);
+      if (pc !== this.pc) return;
+      this.handlers.sendSignal({ kind: "offer", sid: this.sid, sdp: pc.localDescription!.sdp, iceRestart: true });
+    } catch (err) {
+      console.warn("[pcdrop] ICE restart failed; rebuilding the connection", err);
+      if (pc === this.pc) this.restart();
     }
   }
 
@@ -287,7 +365,8 @@ export class PeerLink {
   private clearTimers(): void {
     if (this.connectTimer !== null) clearTimeout(this.connectTimer);
     if (this.graceTimer !== null) clearTimeout(this.graceTimer);
-    this.connectTimer = this.graceTimer = null;
+    if (this.iceRestartTimer !== null) clearTimeout(this.iceRestartTimer);
+    this.connectTimer = this.graceTimer = this.iceRestartTimer = null;
   }
 
   private setState(state: PeerState): void {

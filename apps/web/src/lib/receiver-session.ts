@@ -257,6 +257,16 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
     return this.hub.incomingProgress();
   }
 
+  /** Test hook: the network path breaks while the connection object survives (choppy Wi‑Fi). */
+  simulateBlip(): void {
+    this.peer?.simulateBlip();
+  }
+
+  /** Diagnostics: how often the link was rebuilt vs repaired in place. */
+  linkStats(): { negotiations: number; iceRestarts: number } | null {
+    return this.peer ? { ...this.peer.stats } : null;
+  }
+
   /** Test hook: cut the direct connection as if Wi-Fi dropped. */
   simulateDrop(): void {
     this.peer?.simulateDrop();

@@ -51,7 +51,7 @@ test.describe("losing the network", () => {
     await expect(phone.getByTestId("reconnecting")).toBeVisible({ timeout: 15_000 });
     const card = phone.getByTestId("unreachable");
     await expect(card).toContainText("Can't reach your PC", { timeout: 25_000 });
-    await expect(card.getByRole("button", { name: "Try again now" })).toBeEnabled();
+    await expect(card).toContainText("Retrying automatically");
   });
 
   test("the QR code can be shown on demand while connected", async ({ pc, phone, phoneBrowser }) => {
@@ -100,5 +100,61 @@ test.describe("sending without waiting", () => {
     const got = await receivedFolder(pc);
     expect(Object.keys(got).sort()).toEqual([first.name, second.name, third.name].sort());
     for (const f of [first, second, third]) expect(got[f.name]).toEqual({ size: f.size, sha256: f.sha256 });
+  });
+});
+
+test.describe("choppy network", () => {
+  for (const side of ["pc", "phone"] as const) {
+    test(`a blip on the ${side} side is repaired in place, without rebuilding the connection`, async ({ pc, phone, files }) => {
+      const video = files.create("IMG_0600.MOV", 100 * MB);
+      await pair(pc, phone);
+      await phone.getByTestId("pick-files").setInputFiles([video.path]);
+      await pc.getByTestId("accept-folder").click();
+      await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(15 * MB);
+      const page = side === "pc" ? pc : phone;
+      const before = await pc.evaluate(() => (window as any).__pcdrop.linkStats());
+
+      await page.evaluate(() => (window as any).__pcdrop.simulateBlip());
+      await expectPcTransferComplete(pc, 60_000);
+
+      const after = await pc.evaluate(() => (window as any).__pcdrop.linkStats());
+      expect(after.iceRestarts).toBeGreaterThan(before.iceRestarts); // repaired with an ICE restart…
+      expect(after.negotiations).toBe(before.negotiations); // …not by tearing the connection down
+      expect(await receivedFolder(pc)).toEqual({ [video.name]: { size: video.size, sha256: video.sha256 } });
+    });
+  }
+
+  test("several blips in a row still end in a complete, intact transfer", async ({ pc, phone, files }) => {
+    const video = files.create("IMG_0601.MOV", 120 * MB);
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles([video.path]);
+    await pc.getByTestId("accept-folder").click();
+    for (const [threshold, page] of [[10, phone], [40, pc], [70, phone]] as const) {
+      await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(threshold * MB);
+      await page.evaluate(() => (window as any).__pcdrop.simulateBlip());
+    }
+    await expectPcTransferComplete(pc, 90_000);
+    expect(await receivedFolder(pc)).toEqual({ [video.name]: { size: video.size, sha256: video.sha256 } });
+  });
+});
+
+test.describe("file names", () => {
+  test("photos and videos from the library get readable, dated names; files keep theirs", async ({ pc, phone, files }) => {
+    const clip = files.create("IMG_0420.MOV", 1 * MB);
+    const doc = files.create("Tax return.pdf", 1000);
+    await pair(pc, phone);
+    await phone.getByTestId("pick-media").setInputFiles([clip.path]);
+    await pc.getByTestId("always-accept").check();
+    await pc.getByTestId("accept-folder").click();
+    await expectPcTransferComplete(pc);
+    await phone.getByTestId("send-dismiss").click();
+    await pc.getByTestId("dismiss").click();
+    await phone.getByTestId("pick-files").setInputFiles([doc.path]);
+    // Auto-accepted; wait until it's fully written before reading the folder.
+    await expect(pc.getByTestId("transfer-complete")).toContainText("Tax return.pdf", { timeout: 30_000 });
+    const names = Object.keys(await receivedFolder(pc)).sort();
+    expect(names[0]).toBe("Tax return.pdf");
+    expect(names[1]).toMatch(/^Video_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.mov$/);
+    expect((await receivedFolder(pc))[names[1]!]).toEqual({ size: clip.size, sha256: clip.sha256 });
   });
 });

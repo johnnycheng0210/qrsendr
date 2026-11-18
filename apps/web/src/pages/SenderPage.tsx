@@ -5,6 +5,7 @@ import { Card, ConnectionPill, FileList, Hero, Progress, Shell, Spinner, type Fi
 import { formatBytes, plural } from "../lib/format.ts";
 import { useLiveProgress, useStore, useWakeLock } from "../lib/hooks.ts";
 import { canShareFiles, downloadFiles, shareFiles } from "../lib/save/stage.ts";
+import { withMediaNames } from "../lib/naming.ts";
 import { SenderSession, type SenderSnapshot } from "../lib/sender-session.ts";
 
 const MEDIA_INPUT = "pcdrop-pick-media";
@@ -45,7 +46,10 @@ export function SenderPage({ roomId }: { roomId: string }) {
     if (!input.files?.length) return;
     if (pickStarted.current !== null) setPrepSeconds((performance.now() - pickStarted.current) / 1000);
     pickStarted.current = null;
-    session.send(Array.from(input.files));
+    const files = Array.from(input.files);
+    // Library photos/videos get readable names (Photo_2026-11-18_14-32-05.heic);
+    // "Files" picks are usually documents with names the user chose, so they're kept.
+    session.send(input.id === MEDIA_INPUT ? withMediaNames(files) : files);
     input.value = ""; // allow picking the same files again
   };
 
@@ -187,11 +191,9 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
       <Hero
         icon={<WifiOffIcon size={26} />}
         title="Can't reach your PC"
-        sub="Check your phone is on the same Wi‑Fi as the PC, and that PC Drop is still open there. Still trying in the background."
+        sub="Check your phone is on the same Wi‑Fi as the PC, and that PC Drop is still open there."
       />
-      <button className="btn btn-block" data-testid="reconnect-now" onClick={() => session.retryConnection()}>
-        Try again now
-      </button>
+      <Spinner label="Retrying automatically…" />
       <p className="small muted">If the PC shows a QR code, scan it to connect again.</p>
     </Card>
   );
