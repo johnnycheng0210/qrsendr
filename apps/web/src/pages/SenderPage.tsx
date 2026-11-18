@@ -115,10 +115,16 @@ export function SenderPage({ roomId }: { roomId: string }) {
         </div>
       )}
       {out && prepSeconds !== null && prepSeconds > 3 && (
-        <p className="small muted center-text" data-testid="prep-time">
-          Your iPhone took {Math.round(prepSeconds)} s to prepare these files before sending could start. That's iOS copying
-          them out of Photos (and downloading any stored in iCloud). Choosing videos with “Files” is often quicker.
-        </p>
+        <details className="small muted center-text" data-testid="prep-time">
+          <summary>Your iPhone took {Math.round(prepSeconds)} s to prepare these. Why?</summary>
+          <p>
+            Safari always asks Photos for a “most compatible” copy, so HEVC videos are converted to H.264 (and HEIC
+            photos to JPEG) before PC Drop gets them, plus a download first if they're stored in iCloud. To skip it: set
+            Settings › Camera › Formats to <strong>Most Compatible</strong> (new videos need no conversion), and Settings ›
+            Photos to <strong>Download and Keep Originals</strong>. For an existing video, save it to Files first and send
+            it with “Files”: that sends the original, unconverted.
+          </p>
+        </details>
       )}
       {!out && !inc && snap.phase === "connected" && <Picker key="picker" onPick={() => (pickStarted.current = performance.now())} />}
       {!out && !inc && !["connected", "reconnecting", "connecting", "joining"].includes(snap.phase) && <StatusCard key={snap.phase} snap={snap} session={session} />}

@@ -24,6 +24,17 @@ What the app does today, so the test can be run against it:
 
 If the photo-picker route transcodes, the fix is to change or drop the `accept` value on the first button (`apps/web/src/pages/SenderPage.tsx`). The protocol isn't affected.
 
+### Answer from WebKit's source (no device needed)
+
+`Source/WebKit/UIProcess/ios/forms/WKFileUploadPanel.mm`, `-_preferredAssetRepresentationMode`: the photo picker uses `PHPickerConfigurationAssetRepresentationModeCompatible` unless the delegate's `fileUploadPanelPhotoPickerPrefersOriginalImageFormat:` returns YES. That method (`WKContentViewInteraction.mm`) returns the `PhotoPickerPrefersOriginalImageFormat` preference, which `UnifiedWebPreferences.yaml` marks `status: internal`, `defaultValue: false`. Only when it's on does `accept` matter (no filter or `image/*` → originals). In Compatible mode WebKit hands Photos' converted file straight over (`picker:didFinishPicking:` skips its own transcoder).
+
+Consequences for shipping Safari:
+
+- Library photos arrive as **JPEG**, videos as **H.264**, whatever `accept` says. The slow "Preparing…" for videos is Photos re-encoding HEVC → H.264, plus an iCloud download for optimized-storage libraries. Confirmed on device: a HEIC arrived as `IMG_2296.jpeg`.
+- Videos recorded with Settings › Camera › Formats › **Most Compatible** (H.264) need no conversion, so preparation is just a copy.
+- The "Choose File" route (document picker, import mode) passes files through unconverted, so files saved to Files arrive as originals.
+- A web page can't change this. Faster, original-quality library access needs the native app with a share extension (design doc "Later").
+
 ## 2. Do Safari and Chrome connect directly on home Wi-Fi without a relay?
 
 **Partly answered.**

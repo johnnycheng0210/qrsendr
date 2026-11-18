@@ -1,8 +1,11 @@
 /**
  * /lab — measure how long iOS takes to hand over picked files, per picker variant.
- * The `accept` attribute changes what iOS is asked for, which can decide whether it
- * converts a video (slow) or hands over the original. Pick the same video with each
- * variant and compare the time, type and size (the original's size is in Photos → ⓘ).
+ *
+ * Finding (WebKit source, WKFileUploadPanel.mm `_preferredAssetRepresentationMode`):
+ * Safari always uses PHPicker's *Compatible* representation unless the internal
+ * `PhotoPickerPrefersOriginalImageFormat` preference is on (default off), so `accept`
+ * does not change conversion in shipping Safari. This page remains for verifying that
+ * on a device, or after a future iOS/WebKit change (see WebKit FIXME 270470).
  */
 import { useRef, useState } from "react";
 import { Card, Hero, Shell } from "../components/ui.tsx";
