@@ -132,8 +132,15 @@ export function ReceiverPage() {
     />
   ) : null;
 
+  const startOver = () => {
+    const busy = snap.transfer?.state === "receiving" || (!!snap.outgoing && !["complete", "failed", "rejected"].includes(snap.outgoing.state));
+    if (busy && !window.confirm("Stop the transfer and start over with a new QR code?")) return;
+    session.pairNewPhone();
+  };
+
   return (
     <Shell
+      onStartOver={startOver}
       status={status}
       action={
         paired && (
@@ -254,6 +261,9 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
       return (
         <Card center testId="connecting">
           <Spinner label={`Connecting to your ${device}…`} />
+          <button className="btn btn-quiet btn-block" data-testid="cancel-connecting" onClick={() => session.pairNewPhone()}>
+            Cancel
+          </button>
         </Card>
       );
     case "connected":
@@ -299,6 +309,9 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
             If it locked or lost Wi‑Fi, it reconnects by itself and transfers pick up where they stopped. If its page was
             closed, scan the QR code.
           </p>
+          <button className="btn btn-quiet btn-block" data-testid="stop-waiting" onClick={() => session.pairNewPhone()}>
+            Stop waiting
+          </button>
         </Card>
       );
     case "blocked":
@@ -412,7 +425,12 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
   }
 
   if (t.state === "complete") {
-    const where = t.target?.kind === "folder" ? `In “${t.target.dir.name}”` : "In your Downloads";
+    const where =
+      t.target?.kind === "folder"
+        ? `In “${t.target.dir.name}”`
+        : t.target?.kind === "download" && t.target.archive
+          ? `In your Downloads, as “${t.target.archive}”`
+          : "In your Downloads";
     return (
       <Card center testId="transfer-complete">
         <AnimatedCheck />
@@ -426,7 +444,8 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
   }
 
   // A batch stopped part-way keeps the files that fully arrived; say which.
-  const kept = t.savedIds.length;
+  // (In a zip download nothing is kept: an unfinished archive is discarded as a whole.)
+  const kept = t.target?.kind === "download" && t.target.archive ? 0 : t.savedIds.length;
   return (
     <Card center tone="error" testId={`transfer-${t.state}`}>
       <Hero icon={<AlertIcon size={26} />} title={t.state === "failed" ? "Transfer failed" : "Transfer stopped"} sub={t.detail} />

@@ -1,12 +1,19 @@
 import { ReceiverPage } from "./pages/ReceiverPage.tsx";
 import { SenderPage } from "./pages/SenderPage.tsx";
 import { LabPage } from "./pages/LabPage.tsx";
+import { deviceName } from "./lib/persist.ts";
+import { PhoneHome } from "./pages/PhoneHome.tsx";
 import { route } from "./route.ts";
 
 export function App() {
   const r = route(location.pathname);
   if ((r.page === "receiver" || r.page === "sender") && typeof window.RTCPeerConnection !== "function") return <Unsupported />;
-  if (r.page === "receiver") return <ReceiverPage />;
+  if (r.page === "receiver") {
+    // A phone opening the site itself (not a QR link) wants to send: help it scan.
+    const forcePc = new URLSearchParams(location.search).has("pc");
+    if (deviceName() !== "phone" && !forcePc) return <PhoneHome />;
+    return <ReceiverPage />;
+  }
   if (r.page === "sender") return <SenderPage roomId={r.roomId} />;
   if (r.page === "lab") return <LabPage />;
   return (

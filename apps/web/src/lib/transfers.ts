@@ -31,7 +31,8 @@ export interface OutgoingView {
 /** Where an accepted incoming transfer is saved. `keep`: staged on the device for the user to save (phone). */
 export type SaveTarget =
   | { kind: "folder"; dir: FileSystemDirectoryHandle }
-  | { kind: "download"; mode: "stream" | "blob" }
+  /** `archive`: several files delivered as this one zip download. */
+  | { kind: "download"; mode: "stream" | "blob"; archive?: string | null }
   | { kind: "keep" };
 
 export interface IncomingView {

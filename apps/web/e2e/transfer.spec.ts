@@ -1,4 +1,4 @@
-import { expect, expectPcTransferComplete, pair, openReceiver, receivedFolder, sha256File, test, type TestFile } from "./fixtures.ts";
+import { expect, expectPcTransferComplete, pair, openReceiver, readZip, receivedFolder, sha256Buffer, sha256File, test, type TestFile } from "./fixtures.ts";
 
 const MB = 1024 * 1024;
 
@@ -109,25 +109,34 @@ test.describe("transfer", () => {
   });
 
   for (const mode of ["blob", "stream"] as const) {
-    test(`falls back to browser downloads (${mode})`, async ({ pc, phone, files, senderBrowser }) => {
+    test(`several files download as one zip, no multiple-download prompt (${mode})`, async ({ pc, phone, files, senderBrowser }) => {
       test.skip(mode === "stream" && senderBrowser === "webkit", "download mode is independent of the phone's browser");
-      const sent = [files.create("a.heic", 5 * MB + 3), files.create("b.mov", 12 * MB)];
+      const sent = [files.create("a.heic", 5 * MB + 3), files.create("b.mov", 12 * MB), files.create("empty.txt", 0)];
       await pair(pc, phone, `?save=${mode}`);
       await phone.getByTestId("pick-files").setInputFiles(sent.map((f) => f.path));
-      const downloads: Promise<import("@playwright/test").Download>[] = [];
-      for (let i = 0; i < sent.length; i++) downloads.push(pc.waitForEvent("download", { predicate: () => true }));
       const all: import("@playwright/test").Download[] = [];
       pc.on("download", (d) => all.push(d));
       await pc.getByTestId("accept-download").click();
-      await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 2 files");
+      const done = pc.getByTestId("transfer-complete");
+      await expect(done).toContainText("Saved 3 files");
+      await expect(done).toContainText(/In your Downloads, as “PC Drop .* \(3 files\)\.zip”/);
+      await expect.poll(() => all.length).toBe(1); // exactly one download
+      expect(all[0]!.suggestedFilename()).toMatch(/^PC Drop .*\(3 files\)\.zip$/);
+      const zip = readZip(await all[0]!.path());
+      expect([...zip.keys()]).toEqual(sent.map((f) => f.name));
+      for (const f of sent) expect(sha256Buffer(zip.get(f.name)!), f.name).toBe(f.sha256);
+    });
+
+    test(`a single file downloads as itself (${mode})`, async ({ pc, phone, files, senderBrowser }) => {
+      test.skip(mode === "stream" && senderBrowser === "webkit", "download mode is independent of the phone's browser");
+      const f = files.create("IMG_0001.HEIC", 3 * MB);
+      await pair(pc, phone, `?save=${mode}`);
+      await phone.getByTestId("pick-files").setInputFiles([f.path]);
+      const download = pc.waitForEvent("download");
+      await pc.getByTestId("accept-download").click();
+      expect((await download).suggestedFilename()).toBe(f.name);
       await expect(pc.getByTestId("transfer-complete")).toContainText("In your Downloads");
-      await expect.poll(() => all.length).toBe(2);
-      for (const download of all) {
-        const file = sent.find((f) => f.name === download.suggestedFilename());
-        expect(file, download.suggestedFilename()).toBeTruthy();
-        const path = await download.path();
-        expect(await sha256File(path)).toBe(file!.sha256);
-      }
+      expect(await sha256File(await (await download).path())).toBe(f.sha256);
     });
   }
 });

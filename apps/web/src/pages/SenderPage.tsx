@@ -7,6 +7,7 @@ import { useLiveProgress, useStore, useWakeLock } from "../lib/hooks.ts";
 import { canShareFiles, downloadFiles, shareFiles } from "../lib/save/stage.ts";
 import { withMediaNames } from "../lib/naming.ts";
 import { SenderSession, type SenderSnapshot } from "../lib/sender-session.ts";
+import { ScanQrButton } from "../components/QrScanner.tsx";
 
 const MEDIA_INPUT = "pcdrop-pick-media";
 const FILES_INPUT = "pcdrop-pick-files";
@@ -55,8 +56,16 @@ export function SenderPage({ roomId }: { roomId: string }) {
 
   const paired = snap.phase === "connected" || snap.phase === "reconnecting";
 
+  const startOver = () => {
+    const busy = MOVING.has(out?.state ?? "") || MOVING.has(inc?.state ?? "");
+    if (busy && !window.confirm("Stop the transfer and start over?")) return;
+    session.disconnect();
+    location.assign("/"); // the phone start page, with the QR scanner
+  };
+
   return (
     <Shell
+      onStartOver={startOver}
       status={
         paired && (
           <ConnectionPill
@@ -78,7 +87,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
       <input id={FILES_INPUT} className="visually-hidden" type="file" multiple tabIndex={-1} aria-label="Choose files to send" data-testid="pick-files" onChange={(e) => pick(e.currentTarget)} />
 
       {(snap.phase === "reconnecting" || snap.phase === "connecting" || snap.phase === "joining") && (
-        <ReconnectCard key={`${snap.phase}-${snap.offline}`} snap={snap} />
+        <ReconnectCard key={`${snap.phase}-${snap.offline}`} snap={snap} session={session} />
       )}
       {inc && <IncomingCard key={`${inc.manifest.transferId}-${inc.state}`} snap={snap} session={session} />}
       {out && (
@@ -161,6 +170,7 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
       return (
         <Card center tone="error" testId="ended">
           <Hero icon={<AlertIcon size={26} />} title={snap.error ?? "This link no longer works."} sub="Open PC Drop on your PC and scan its QR code." />
+          <ScanQrButton />
         </Card>
       );
   }
@@ -178,12 +188,19 @@ function useSecondsSinceMount(): number {
 }
 
 /** Can't reach the PC (yet). Says why as soon as we know, and offers a way out. */
-function ReconnectCard({ snap }: { snap: SenderSnapshot }) {
+function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: SenderSession }) {
   const seconds = useSecondsSinceMount();
+  // Always a way out, e.g. when the phone is on the wrong network.
+  const stop = (
+    <button className="btn btn-quiet btn-block" data-testid="stop-reconnecting" onClick={() => session.disconnect()}>
+      Stop and disconnect
+    </button>
+  );
   if (snap.offline) {
     return (
       <Card center tone="warn" testId="offline">
         <Hero icon={<WifiOffIcon size={26} />} title="You're offline" sub="Turn Wi‑Fi back on. PC Drop reconnects by itself and picks up where it left off." />
+        {stop}
       </Card>
     );
   }
@@ -191,10 +208,12 @@ function ReconnectCard({ snap }: { snap: SenderSnapshot }) {
     return snap.phase !== "reconnecting" ? (
       <Card center testId="connecting">
         <Spinner label="Connecting to your PC…" />
+        {stop}
       </Card>
     ) : (
       <Card center tone="warn" testId="reconnecting">
         <Spinner label="Reconnecting to your PC…" />
+        {stop}
       </Card>
     );
   }
@@ -206,7 +225,9 @@ function ReconnectCard({ snap }: { snap: SenderSnapshot }) {
         sub="Check your phone is on the same Wi‑Fi as the PC, and that PC Drop is still open there."
       />
       <Spinner label="Retrying automatically…" />
-      <p className="small muted">If the PC shows a QR code, scan it to connect again.</p>
+      <p className="small muted">If your PC shows a QR code, scan it to connect again.</p>
+      <ScanQrButton label="Scan the QR code" />
+      {stop}
     </Card>
   );
 }

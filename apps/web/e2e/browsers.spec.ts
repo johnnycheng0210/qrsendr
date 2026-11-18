@@ -1,5 +1,5 @@
 import { firefox } from "@playwright/test";
-import { expect, openReceiver, sha256File, test } from "./fixtures.ts";
+import { expect, openReceiver, readZip, sha256Buffer, test } from "./fixtures.ts";
 
 test.describe("other PC browsers", () => {
   test("Firefox on the PC saves through a streamed download", async ({ phone, files, baseURL }) => {
@@ -19,16 +19,13 @@ test.describe("other PC browsers", () => {
       await phone.getByTestId("pick-files").setInputFiles(sent.map((f) => f.path));
       const downloads: import("@playwright/test").Download[] = [];
       pc.on("download", (d) => downloads.push(d));
-      // No folder picker in Firefox: a single "Accept and download" button.
+      // No folder picker in Firefox: Downloads only. Several files arrive as one zip.
       await expect(pc.getByTestId("accept-folder")).toHaveCount(0);
       await pc.getByTestId("accept-download").click();
       await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 2 files");
-      await expect.poll(() => downloads.length).toBe(2);
-      for (const download of downloads) {
-        const file = sent.find((f) => f.name === download.suggestedFilename());
-        expect(file, download.suggestedFilename()).toBeTruthy();
-        expect(await sha256File(await download.path())).toBe(file!.sha256);
-      }
+      await expect.poll(() => downloads.length).toBe(1);
+      const zip = readZip(await downloads[0]!.path());
+      for (const f of sent) expect(sha256Buffer(zip.get(f.name)!), f.name).toBe(f.sha256);
     } finally {
       await browser.close();
     }

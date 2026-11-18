@@ -216,13 +216,16 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
   accept(target: SaveTarget): void {
     if (target.kind === "keep") return;
     const savedNames: Record<number, string> = {};
-    const factory =
-      target.kind === "folder"
-        ? folderSinkFactory(target.dir, (entry, name) => {
-            savedNames[entry.id] = name;
-          })
-        : downloadSinkFactory(target.mode as DownloadMode);
-    this.hub.accept(target, factory, savedNames);
+    if (target.kind === "folder") {
+      const factory = folderSinkFactory(target.dir, (entry, name) => {
+        savedNames[entry.id] = name;
+      });
+      this.hub.accept(target, factory, savedNames);
+      return;
+    }
+    const files = this.getSnapshot().transfer?.manifest.files ?? [];
+    const { factory, archive } = downloadSinkFactory(target.mode as DownloadMode, files);
+    this.hub.accept({ ...target, archive }, factory, savedNames);
   }
 
   decline(): void {

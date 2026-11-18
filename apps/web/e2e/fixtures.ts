@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream, mkdtempSync, rmSync, writeFileSync, openSync, writeSync, closeSync } from "node:fs";
+import { createReadStream, mkdtempSync, readFileSync, rmSync, writeFileSync, openSync, writeSync, closeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, expect, test as base, webkit, type Browser, type BrowserContext, type Page } from "@playwright/test";
@@ -241,4 +241,46 @@ export async function expectPcTransferComplete(pc: Page, timeout = 60_000): Prom
   await expect(outcome).toBeVisible({ timeout });
   const id = await outcome.getAttribute("data-testid");
   if (id !== "transfer-complete") throw new Error(`transfer ended as ${id}: ${await outcome.locator("h2").textContent()}`);
+}
+
+/** Read a ZIP archive (stored entries, as PC Drop writes them) → name → bytes. Checks each CRC. */
+export function readZip(path: string): Map<string, Buffer> {
+  const buf = readFileSync(path);
+  const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (eocd < 0) throw new Error("not a zip");
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const out = new Map<string, Buffer>();
+  for (let i = 0; i < count; i++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("bad central directory");
+    const crc = buf.readUInt32LE(p + 16);
+    const size = buf.readUInt32LE(p + 24);
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nameLen).toString("utf8");
+    const dataStart = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const data = buf.subarray(dataStart, dataStart + size);
+    if (zlibCrc32(data) !== crc) throw new Error(`CRC mismatch for ${name}`);
+    out.set(name, data);
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+
+function zlibCrc32(data: Buffer): number {
+  let c = ~0 >>> 0;
+  for (const b of data) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  }
+  return ~c >>> 0;
+}
+
+/** Segmented SHA-256 of a buffer, comparable with `TestFile.sha256`. */
+export function sha256Buffer(data: Buffer): string {
+  const hash = new SegmentHasher();
+  hash.update(data);
+  return hash.digest();
 }

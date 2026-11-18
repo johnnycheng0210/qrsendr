@@ -7,7 +7,8 @@
  * large Blobs to disk, but this is the last resort).
  */
 import type { FileEntry, FileSink, SinkFactory } from "@pc-drop/protocol";
-import { sanitizeFileName } from "./names.ts";
+import { sanitizeFileName, splitExtension } from "./names.ts";
+import { archiveName, ZipStream, zipSize } from "./zip.ts";
 
 export type DownloadMode = "stream" | "blob";
 
@@ -36,17 +37,81 @@ export async function bestDownloadMode(): Promise<DownloadMode> {
   return (await prepareStreamDownloads()) ? "stream" : "blob";
 }
 
-export function downloadSinkFactory(mode: DownloadMode): SinkFactory {
-  return mode === "stream" ? streamSink : blobSink;
+/** Bytes into one browser download. */
+interface DownloadStream {
+  write(data: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abort(reason: string): Promise<void>;
 }
 
-async function streamSink(entry: FileEntry): Promise<FileSink> {
+export const BLOCKED_DOWNLOAD_MESSAGE =
+  "The browser blocked or cancelled the download. Allow downloads for this site (the download icon in the address bar), or choose a folder instead.";
+
+/**
+ * Sinks for an accepted transfer saved as downloads. One file downloads as itself;
+ * several arrive as ONE zip, because a page needs permission to start several
+ * downloads and a browser never asks again once that's been declined.
+ */
+export function downloadSinkFactory(mode: DownloadMode, files: FileEntry[]): { factory: SinkFactory; archive: string | null } {
+  if (files.length <= 1) return { factory: (entry) => openDownload(mode, sanitizeFileName(entry.name), entry.size), archive: null };
+  const archive = archiveName(files.length);
+  return { factory: zipSinkFactory(mode, files, archive), archive };
+}
+
+function zipSinkFactory(mode: DownloadMode, files: FileEntry[], archive: string): SinkFactory {
+  // Unique, safe names inside the archive, decided up front so the size is exact.
+  const taken = new Set<string>();
+  const names = new Map<number, string>();
+  for (const f of files) {
+    let name = sanitizeFileName(f.name);
+    const [base, ext] = splitExtension(name);
+    for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${base} (${i})${ext}`;
+    taken.add(name.toLowerCase());
+    names.set(f.id, name);
+  }
+  const infos = files.map((f) => ({ name: names.get(f.id)!, size: f.size, lastModified: f.lastModified }));
+  const zip = new ZipStream();
+  let download: Promise<DownloadStream> | null = null;
+  let closed = 0;
+  let aborted = false;
+  const out = () => (download ??= openDownload(mode, archive, zipSize(infos)));
+
+  // The receiver creates, writes and closes sinks strictly in file order, one at a time.
+  return async (entry: FileEntry): Promise<FileSink> => {
+    const stream = await out();
+    await stream.write(zip.begin({ name: names.get(entry.id)!, size: entry.size, lastModified: entry.lastModified }));
+    return {
+      write: (data) => stream.write(zip.data(data)),
+      async close() {
+        await stream.write(zip.end());
+        if (++closed === files.length) {
+          await stream.write(zip.finish());
+          await stream.close();
+        }
+      },
+      async abort(reason) {
+        if (aborted) return;
+        aborted = true;
+        await stream.abort(reason);
+      },
+    };
+  };
+}
+
+async function openDownload(mode: DownloadMode, name: string, size: number): Promise<DownloadStream> {
+  if (mode === "stream") {
+    const stream = await openStreamDownload(name, size);
+    if (stream) return stream;
+  }
+  return openBlobDownload(name);
+}
+
+async function openStreamDownload(name: string, size: number): Promise<DownloadStream | null> {
   const reg = await prepareStreamDownloads();
   const worker = reg?.active;
-  if (!worker) return blobSink(entry);
+  if (!worker) return null;
 
   const id = crypto.getRandomValues(new Uint32Array(2)).join("");
-  const name = sanitizeFileName(entry.name);
   const { port1: port, port2 } = new MessageChannel();
   // The worker asks for data one piece at a time ("pull"), so at most a few
   // MiB are ever queued between this page and the download.
@@ -55,7 +120,7 @@ async function streamSink(entry: FileEntry): Promise<FileSink> {
   let failed: Error | null = null;
   port.onmessage = (event: MessageEvent<{ type: "registered" | "pull" | "cancel" }>) => {
     if (event.data.type === "pull") credit++;
-    else if (event.data.type === "cancel") failed = new Error("Download was cancelled in the browser");
+    else if (event.data.type === "cancel") failed = new Error(BLOCKED_DOWNLOAD_MESSAGE);
     else return;
     const wake = waiter;
     waiter = null;
@@ -71,11 +136,11 @@ async function streamSink(entry: FileEntry): Promise<FileSink> {
       }
     };
     port.addEventListener("message", ack, { once: true });
-    worker.postMessage({ type: "register", id, name, size: entry.size, port: port2 }, [port2]);
+    worker.postMessage({ type: "register", id, name, size, port: port2 }, [port2]);
   });
   if (!ok) {
     port.close();
-    return blobSink(entry);
+    return null;
   }
   startDownload(`${DOWNLOAD_PREFIX}${id}/${encodeURIComponent(name)}`);
 
@@ -87,10 +152,12 @@ async function streamSink(entry: FileEntry): Promise<FileSink> {
 
   return {
     async write(data) {
+      if (data.byteLength === 0) return;
       await waitForCredit();
-      // Transfer, don't copy: the receiver never touches this buffer again.
-      const buffer = data.buffer as ArrayBuffer;
-      port.postMessage({ type: "data", buffer, offset: data.byteOffset, length: data.byteLength }, [buffer]);
+      // Transfer when we own the whole buffer; copy small views (zip headers share nothing anyway).
+      const owned = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data : data.slice();
+      const buffer = owned.buffer as ArrayBuffer;
+      port.postMessage({ type: "data", buffer, offset: owned.byteOffset, length: owned.byteLength }, [buffer]);
     },
     async close() {
       port.postMessage({ type: "end" });
@@ -103,7 +170,7 @@ async function streamSink(entry: FileEntry): Promise<FileSink> {
   };
 }
 
-async function blobSink(entry: FileEntry): Promise<FileSink> {
+function openBlobDownload(name: string): DownloadStream {
   let parts: BlobPart[] = [];
   return {
     async write(data) {
@@ -116,7 +183,7 @@ async function blobSink(entry: FileEntry): Promise<FileSink> {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = sanitizeFileName(entry.name);
+      a.download = name;
       a.rel = "noopener";
       document.body.append(a);
       a.click();
