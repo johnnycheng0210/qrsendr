@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { AlertIcon, AnimatedCheck, DownloadIcon, FolderIcon, PhoneIcon, WifiOffIcon } from "../components/icons.tsx";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertIcon, AnimatedCheck, CloseIcon, DownloadIcon, FolderIcon, PhoneIcon, UploadIcon, WifiOffIcon } from "../components/icons.tsx";
+import { OutgoingCard } from "../components/transfer-cards.tsx";
 import { Card, ConnectionPill, FileList, Hero, Progress, QrCode, Shell, Spinner, type FileRow } from "../components/ui.tsx";
 import { formatBytes, plural } from "../lib/format.ts";
 import { useLiveProgress, useStore } from "../lib/hooks.ts";
@@ -7,6 +8,55 @@ import { ReceiverSession, type ReceiverSnapshot } from "../lib/receiver-session.
 import { bestDownloadMode, prepareStreamDownloads, type DownloadMode } from "../lib/save/download.ts";
 import { canPickFolder, ensureWritable, pickFolder } from "../lib/save/folder.ts";
 import { loadRememberedFolder, rememberFolder } from "../lib/save/remembered-folder.ts";
+
+const PC_PICK = "pcdrop-pc-pick";
+
+/**
+ * Files dragged onto the page. Drops are always swallowed (otherwise the browser would
+ * open the file and leave PC Drop) but only sent while `enabled`. Returns whether a
+ * sendable drag is over the page.
+ */
+function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void): boolean {
+  const [dragging, setDragging] = useState(false);
+  const latest = useRef({ enabled, onFiles });
+  latest.current = { enabled, onFiles };
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth++;
+      setDragging(latest.current.enabled);
+    };
+    const leave = (e: DragEvent) => {
+      if (hasFiles(e) && --depth <= 0) setDragging(false);
+    };
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = latest.current.enabled ? "copy" : "none";
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (latest.current.enabled && files.length) latest.current.onFiles(files);
+    };
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+  return dragging && enabled;
+}
 
 /** `?save=blob|stream` forces a download mode (used by tests and for troubleshooting). */
 function forcedDownloadMode(): DownloadMode | null {
@@ -59,6 +109,11 @@ export function ReceiverPage() {
   };
 
   const device = snap.peerDevice ?? "phone";
+  const canSend = snap.phase === "connected" && (!snap.outgoing || snap.outgoing.state === "complete" || snap.outgoing.state === "failed" || snap.outgoing.state === "rejected");
+  const dragging = useFileDrop(canSend, (files) => {
+    if (snap.outgoing) session.dismissSend();
+    session.sendFiles(files);
+  });
   const paired = snap.phase === "connected" || snap.phase === "reconnecting";
   const status = paired ? (
     <ConnectionPill label={`Connected to ${snap.peerDevice ?? "your phone"}`} path={snap.path} busy={snap.phase === "reconnecting"} />
@@ -69,12 +124,39 @@ export function ReceiverPage() {
       status={status}
       action={
         paired && (
-          <button className="link small" data-testid="pair-new" onClick={() => session.pairNewPhone()}>
-            Disconnect
+          <button className="chip" data-testid="pair-new" aria-label={`Disconnect from your ${device} and show a new QR code`} onClick={() => session.pairNewPhone()}>
+            <CloseIcon size={16} /> Disconnect
           </button>
         )
       }
     >
+      <input
+        id={PC_PICK}
+        className="visually-hidden"
+        type="file"
+        multiple
+        tabIndex={-1}
+        data-testid="pc-pick"
+        aria-label="Choose files to send to your phone"
+        onChange={(e) => {
+          const input = e.currentTarget;
+          if (input.files?.length) session.sendFiles(Array.from(input.files));
+          input.value = "";
+        }}
+      />
+      {dragging && <div className="dropzone">Drop to send to your {device}</div>}
+      {snap.outgoing && (
+        <OutgoingCard
+          key={`${snap.outgoing.transferId}-${snap.outgoing.state}`}
+          view={snap.outgoing}
+          peer={device}
+          progress={() => session.sendProgress()}
+          onCancel={() => session.cancelSend()}
+          onRetry={() => session.retrySend()}
+          onDismiss={() => session.dismissSend()}
+          testPrefix="pc-send"
+        />
+      )}
       {snap.transfer ? (
         <TransferCard
           key={`${snap.transfer.manifest.transferId}-${snap.transfer.state}`}
@@ -84,7 +166,7 @@ export function ReceiverPage() {
           onAcceptFolder={acceptToFolder}
           onAcceptDownload={() => session.accept({ kind: "download", mode: forcedDownloadMode() ?? downloadMode })}
         />
-      ) : (
+      ) : snap.outgoing ? null : (
         <ConnectionCard key={snap.phase} snap={snap} session={session} device={device} folder={folder} onChangeFolder={chooseFolder} />
       )}
     </Shell>
@@ -130,6 +212,10 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
       return (
         <Card center testId="idle">
           <Hero icon={<PhoneIcon size={26} />} title="Ready" sub={`Choose photos on your ${device} to send them here.`} />
+          <label htmlFor={PC_PICK} className="btn btn-secondary btn-block" role="button" data-testid="pc-send-button">
+            <UploadIcon size={18} /> Send files to your {device}
+          </label>
+          <p className="small muted">…or drop files anywhere on this page.</p>
           {snap.path?.kind === "internet" && (
             <p className="small muted">Your devices seem to be on different networks, so transfers may be slower.</p>
           )}

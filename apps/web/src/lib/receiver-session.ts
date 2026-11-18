@@ -1,8 +1,7 @@
 /**
  * The PC side: opens a room, shows its QR code, offers the WebRTC connection,
- * and receives transfers.
+ * receives files from the phone and sends files to it.
  */
-import { parseControl, ProtocolError, TransferReceiver, type ManifestMessage, type ReceiverState, type SinkFactory } from "@pc-drop/protocol";
 import { loadConfig } from "./config.ts";
 import { PeerLink, watchPath, type PathInfo, type PeerState } from "./peer.ts";
 import { downloadSinkFactory, type DownloadMode } from "./save/download.ts";
@@ -10,6 +9,9 @@ import { folderSinkFactory } from "./save/folder.ts";
 import { hostRoom } from "./persist.ts";
 import { SignalingClient, signalingUrl, type RoomCredentials, type SignalingStatus } from "./signaling.ts";
 import { Store } from "./store.ts";
+import { TransferHub, type IncomingView, type OutgoingView, type SaveTarget } from "./transfers.ts";
+
+export type { SaveTarget };
 
 export type ReceiverPhase =
   /** Getting a room from the server. */
@@ -26,7 +28,6 @@ export type ReceiverPhase =
   /** QR code expired, or the server refused the room. */
   | "ended";
 
-export type SaveTarget = { kind: "folder"; dir: FileSystemDirectoryHandle } | { kind: "download"; mode: DownloadMode };
 
 export interface ReceiverSnapshot {
   phase: ReceiverPhase;
@@ -37,18 +38,10 @@ export interface ReceiverSnapshot {
   path: PathInfo | null;
   /** What the phone calls itself ("iPhone", "Android phone"), once it said hello. */
   peerDevice: string | null;
-  /** The transfer on screen: awaiting a decision, in progress, or finished. */
-  transfer: {
-    manifest: ManifestMessage;
-    state: ReceiverState;
-    detail?: string;
-    target: SaveTarget | null;
-    /** Final saved names (folder mode), keyed by file id. */
-    savedNames: Record<number, string>;
-    savedIds: number[];
-    startedAt: number | null;
-    finishedAt: number | null;
-  } | null;
+  /** Incoming transfer (phone → PC): awaiting a decision, in progress, or finished. */
+  transfer: IncomingView | null;
+  /** Outgoing transfer (PC → phone). */
+  outgoing: OutgoingView | null;
   /** Completed transfers this session, newest first. */
   history: { transferId: string; files: number; bytes: number }[];
 }
@@ -56,12 +49,18 @@ export interface ReceiverSnapshot {
 export class ReceiverSession extends Store<ReceiverSnapshot> {
   private signaling: SignalingClient | null = null;
   private peer: PeerLink | null = null;
-  private receiver: TransferReceiver | null = null;
   private disposed = false;
+  private readonly hub = new TransferHub({
+    onChange: ({ incoming, outgoing }) => this.set({ transfer: incoming, outgoing }),
+    maxMessageSize: () => this.peer?.maxMessageSize ?? null,
+    onZombieChannel: () => this.peer?.restart(),
+    onIncomingComplete: (manifest, bytes) =>
+      this.set({ history: [{ transferId: manifest.transferId, files: manifest.files.length, bytes }, ...this.getSnapshot().history] }),
+  });
   private stopPathWatch: (() => void) | null = null;
 
   constructor() {
-    super({ phase: "starting", signaling: "connecting", joinUrl: null, error: null, path: null, peerDevice: null, transfer: null, history: [] });
+    super({ phase: "starting", signaling: "connecting", joinUrl: null, error: null, path: null, peerDevice: null, transfer: null, outgoing: null, history: [] });
   }
 
   private origin = location.origin;
@@ -82,9 +81,9 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
    */
   pairNewPhone(): void {
     this.signaling?.send({ kind: "bye" });
-    this.endTransfer("Disconnected on the PC");
+    this.hub.endAll("Disconnected on the PC");
     hostRoom.save(null);
-    this.set({ phase: "starting", joinUrl: null, error: null, peerDevice: null, transfer: null });
+    this.set({ phase: "starting", joinUrl: null, error: null, peerDevice: null });
     this.connect(null);
   }
 
@@ -96,7 +95,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
       {
         sendSignal: (data) => this.signaling?.send(data),
         onChannelOpen: (channel) => this.onChannelOpen(channel),
-        onChannelClose: () => this.receiver?.detach(),
+        onChannelClose: () => this.hub.detach(),
         onStateChange: (state) => this.onPeerState(state),
       },
     );
@@ -162,40 +161,51 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
     return `${this.origin}/r/${roomId}`;
   }
 
-  private endTransfer(reason: string): void {
-    if (this.receiver && !this.receiver.isFinished) this.receiver.reject(reason);
-    this.receiver = null;
-  }
-
-  /** Accept the pending transfer, saving to `target`. */
+  /** Accept the pending incoming transfer, saving to `target`. */
   accept(target: SaveTarget): void {
-    const receiver = this.receiver;
-    const transfer = this.getSnapshot().transfer;
-    if (!receiver || !transfer || receiver.state !== "pending") return;
+    if (target.kind === "keep") return;
     const savedNames: Record<number, string> = {};
-    this.sinkFactory =
+    const factory =
       target.kind === "folder"
         ? folderSinkFactory(target.dir, (entry, name) => {
             savedNames[entry.id] = name;
           })
-        : downloadSinkFactory(target.mode);
-    this.patchTransfer({ target, savedNames, startedAt: performance.now() });
-    receiver.accept();
+        : downloadSinkFactory(target.mode as DownloadMode);
+    this.hub.accept(target, factory, savedNames);
   }
 
   decline(): void {
-    this.receiver?.reject("Declined on the PC");
+    this.hub.decline("Declined on the PC");
   }
 
   cancel(): void {
-    this.receiver?.reject("Cancelled on the PC");
+    this.hub.cancelIncoming("Cancelled on the PC");
   }
 
-  /** Clear a finished transfer from the screen. */
+  /** Clear a finished incoming transfer from the screen. */
   dismiss(): void {
-    if (this.receiver && !this.receiver.isFinished) return;
-    this.receiver = null;
-    this.set({ transfer: null });
+    this.hub.dismissIncoming();
+  }
+
+  /** Send files to the phone. */
+  sendFiles(files: File[]): void {
+    this.hub.send(files);
+  }
+
+  cancelSend(): void {
+    this.hub.cancelOutgoing("Cancelled on the PC");
+  }
+
+  retrySend(): void {
+    this.hub.retryOutgoing();
+  }
+
+  dismissSend(): void {
+    this.hub.dismissOutgoing();
+  }
+
+  sendProgress(): { done: number; total: number } | null {
+    return this.hub.outgoingProgress();
   }
 
   retryConnection(): void {
@@ -203,12 +213,9 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
     void this.peer?.start();
   }
 
-  /** Live counters, polled by the UI (they change too often to push). */
+  /** Live counters for the incoming transfer, polled by the UI (they change too often to push). */
   progress(): { received: number; saved: number; total: number; perFile: Map<number, number> } | null {
-    const r = this.receiver;
-    if (!r) return null;
-    const perFile = new Map(r.manifest.files.map((f) => [f.id, r.fileReceivedBytes(f.id)]));
-    return { received: r.receivedBytes, saved: r.savedBytes, total: r.totalBytes, perFile };
+    return this.hub.incomingProgress();
   }
 
   /** Test hook: cut the direct connection as if Wi-Fi dropped. */
@@ -220,15 +227,13 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
   dispose(): void {
     this.disposed = true;
     this.stopPathWatch?.();
-    this.endTransfer("The PC closed PC Drop");
+    this.hub.endAll("The PC closed PC Drop");
+    this.hub.dispose();
     this.peer?.close();
     this.signaling?.close();
   }
 
   // ---------------------------------------------------------------------------
-
-  /** Chosen when the user accepts (folder or downloads). */
-  private sinkFactory: SinkFactory | null = null;
 
   private onPeerState(state: PeerState): void {
     const phase = this.getSnapshot().phase;
@@ -245,67 +250,6 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
   }
 
   private onChannelOpen(channel: RTCDataChannel): void {
-    channel.onmessage = (event: MessageEvent<string | ArrayBuffer>) => this.onChannelMessage(channel, event.data);
-    this.receiver?.attach(channel);
-  }
-
-  private onChannelMessage(channel: RTCDataChannel, data: string | ArrayBuffer): void {
-    try {
-      if (typeof data !== "string") {
-        this.receiver?.handleChunk(data);
-        return;
-      }
-      const message = parseControl(data);
-      if (message.type === "manifest") {
-        this.onManifest(channel, message);
-      } else {
-        this.receiver?.handleControl(message);
-      }
-    } catch (err) {
-      if (!(err instanceof ProtocolError)) throw err;
-      console.warn("[pcdrop] protocol error from phone:", err.message);
-    }
-  }
-
-  private onManifest(channel: RTCDataChannel, manifest: ManifestMessage): void {
-    const current = this.receiver;
-    if (current?.transferId === manifest.transferId) return; // re-announced after a reconnect
-    if (current && !current.isFinished) {
-      // One transfer at a time; tell the phone to wait.
-      channel.send(JSON.stringify({ type: "reject", transferId: manifest.transferId, reason: "The PC is busy with another transfer" }));
-      return;
-    }
-    this.sinkFactory = null;
-    const receiver = new TransferReceiver(manifest, {
-      createSink: (entry) => {
-        if (!this.sinkFactory) throw new Error("no save location");
-        return this.sinkFactory(entry);
-      },
-      onStateChange: (state, detail) => {
-        if (receiver !== this.receiver) return;
-        const finished = state === "complete" || state === "failed" || state === "rejected";
-        this.patchTransfer({ state, detail, finishedAt: finished ? performance.now() : null });
-        if (state === "complete") {
-          this.set({
-            history: [{ transferId: manifest.transferId, files: manifest.files.length, bytes: receiver.totalBytes }, ...this.getSnapshot().history],
-          });
-        }
-      },
-      onFileSaved: (entry) => {
-        if (receiver !== this.receiver) return;
-        const t = this.getSnapshot().transfer;
-        if (t) this.patchTransfer({ savedIds: [...t.savedIds, entry.id] });
-      },
-    });
-    this.receiver = receiver;
-    receiver.attach(channel);
-    this.set({
-      transfer: { manifest, state: "pending", target: null, savedNames: {}, savedIds: [], startedAt: null, finishedAt: null },
-    });
-  }
-
-  private patchTransfer(patch: Partial<NonNullable<ReceiverSnapshot["transfer"]>>): void {
-    const transfer = this.getSnapshot().transfer;
-    if (transfer) this.set({ transfer: { ...transfer, ...patch } });
+    this.hub.attach(channel);
   }
 }

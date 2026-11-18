@@ -1,27 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
-import { AlertIcon, AnimatedCheck, FileIcon, PhotoIcon, WifiOffIcon } from "../components/icons.tsx";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertIcon, AnimatedCheck, CloseIcon, DownloadIcon, FileIcon, PhotoIcon, UploadIcon, WifiOffIcon } from "../components/icons.tsx";
+import { OutgoingCard } from "../components/transfer-cards.tsx";
 import { Card, ConnectionPill, FileList, Hero, Progress, Shell, Spinner, type FileRow } from "../components/ui.tsx";
-import { formatBytes, formatDuration, plural } from "../lib/format.ts";
+import { formatBytes, plural } from "../lib/format.ts";
 import { useLiveProgress, useStore, useWakeLock } from "../lib/hooks.ts";
+import { canShareFiles, downloadFiles, shareFiles } from "../lib/save/stage.ts";
 import { SenderSession, type SenderSnapshot } from "../lib/sender-session.ts";
 
 const MEDIA_INPUT = "pcdrop-pick-media";
 const FILES_INPUT = "pcdrop-pick-files";
-/** A paused transfer that hasn't recovered after this long is shown as broken. */
-const STUCK_AFTER_MS = 20_000;
+const MOVING = new Set(["sending", "interrupted", "finishing", "awaiting-accept", "receiving", "pending"]);
 
 export function SenderPage({ roomId }: { roomId: string }) {
   const session = useMemo(() => new SenderSession(roomId), [roomId]);
   const snap = useStore(session);
-  const t = snap.transfer;
-  const active = !!t && (t.state === "sending" || t.state === "interrupted" || t.state === "finishing" || t.state === "awaiting-accept");
-  useWakeLock(active);
+  const out = snap.transfer;
+  const inc = snap.incoming;
+  useWakeLock(MOVING.has(out?.state ?? "") || MOVING.has(inc?.state ?? ""));
 
   useEffect(() => {
     void session.start();
     (window as unknown as { __pcdrop?: unknown }).__pcdrop = session;
     const warn = (e: BeforeUnloadEvent) => {
-      if (session.getSnapshot().transfer?.state === "sending") e.preventDefault();
+      const s = session.getSnapshot();
+      if (s.transfer?.state === "sending" || s.incoming?.state === "receiving" || (s.received.length > 0 && s.incoming?.state === "complete")) {
+        e.preventDefault();
+      }
     };
     window.addEventListener("beforeunload", warn);
     return () => {
@@ -33,38 +37,59 @@ export function SenderPage({ roomId }: { roomId: string }) {
   // The file inputs live outside the conditional UI and are never unmounted. On iOS the
   // photo picker can background the page; if the input re-rendered meanwhile, the
   // selection was lost and the user had to pick again.
+  // How long iOS took between the tap and handing us the files (copying videos out of
+  // Photos, downloading them from iCloud, converting formats). Shown so routes can be compared.
+  const pickStarted = useRef<number | null>(null);
+  const [prepSeconds, setPrepSeconds] = useState<number | null>(null);
   const pick = (input: HTMLInputElement) => {
     if (!input.files?.length) return;
+    if (pickStarted.current !== null) setPrepSeconds((performance.now() - pickStarted.current) / 1000);
+    pickStarted.current = null;
     session.send(Array.from(input.files));
     input.value = ""; // allow picking the same files again
   };
 
-  const idle = !t || t.state === "complete" || t.state === "rejected" || t.state === "failed";
-  const status =
-    snap.phase === "connected" || snap.phase === "reconnecting" ? (
-      <ConnectionPill label="Connected to PC" path={snap.path} busy={snap.phase === "reconnecting"} />
-    ) : null;
+  const paired = snap.phase === "connected" || snap.phase === "reconnecting";
 
   return (
     <Shell
-      status={status}
+      status={paired && <ConnectionPill label="Connected to PC" path={snap.path} busy={snap.phase === "reconnecting"} />}
       action={
-        status && (
-          <button className="link small" data-testid="disconnect" onClick={() => session.disconnect()}>
-            Disconnect
+        paired && (
+          <button className="chip" data-testid="disconnect" aria-label="Disconnect from your PC" onClick={() => session.disconnect()}>
+            <CloseIcon size={16} /> Disconnect
           </button>
         )
       }
     >
-      <input id={MEDIA_INPUT} className="visually-hidden" type="file" multiple accept="image/*,video/*" tabIndex={-1} data-testid="pick-media" onChange={(e) => pick(e.currentTarget)} />
-      <input id={FILES_INPUT} className="visually-hidden" type="file" multiple tabIndex={-1} data-testid="pick-files" onChange={(e) => pick(e.currentTarget)} />
-      {t ? (
-        <TransferCard key={`${t.transferId}-${t.state}`} snap={snap} session={session} />
-      ) : snap.phase === "connected" && idle ? (
-        <Picker key="picker" />
-      ) : (
-        <StatusCard key={snap.phase} snap={snap} session={session} />
+      <input id={MEDIA_INPUT} className="visually-hidden" type="file" multiple accept="image/*,video/*" tabIndex={-1} aria-label="Choose photos and videos to send" data-testid="pick-media" onChange={(e) => pick(e.currentTarget)} />
+      <input id={FILES_INPUT} className="visually-hidden" type="file" multiple tabIndex={-1} aria-label="Choose files to send" data-testid="pick-files" onChange={(e) => pick(e.currentTarget)} />
+
+      {inc && <IncomingCard key={`${inc.manifest.transferId}-${inc.state}`} snap={snap} session={session} />}
+      {out && (
+        <OutgoingCard
+          key={`${out.transferId}-${out.state}`}
+          view={out}
+          peer="PC"
+          progress={() => {
+            const p = session.progress();
+            return p && { done: p.sent, total: p.total };
+          }}
+          onCancel={() => session.cancel()}
+          onRetry={() => session.retry()}
+          onDismiss={() => session.dismiss()}
+          testPrefix="send"
+          doneLabel="Send more"
+        />
       )}
+      {out && prepSeconds !== null && prepSeconds > 3 && (
+        <p className="small muted center-text" data-testid="prep-time">
+          Your iPhone took {Math.round(prepSeconds)} s to prepare these files before sending could start. That's iOS copying
+          them out of Photos (and downloading any stored in iCloud). Choosing videos with “Files” is often quicker.
+        </p>
+      )}
+      {!out && !inc && snap.phase === "connected" && <Picker key="picker" onPick={() => (pickStarted.current = performance.now())} />}
+      {!out && !inc && snap.phase !== "connected" && <StatusCard key={snap.phase} snap={snap} session={session} />}
     </Shell>
   );
 }
@@ -112,69 +137,69 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
  * Native <label for> opens the file picker on the first tap on iOS; a JS
  * `input.click()` from a button is less reliable there.
  */
-function Picker() {
+function Picker({ onPick }: { onPick(): void }) {
   return (
     <Card center testId="picker">
       <Hero title="Send to your PC" sub="Original quality, straight over your Wi‑Fi." />
       <div className="actions single">
-        <label htmlFor={MEDIA_INPUT} className="btn btn-big" role="button">
+        <label htmlFor={MEDIA_INPUT} className="btn btn-big" role="button" onClick={onPick}>
           <PhotoIcon size={20} /> Photos & videos
         </label>
-        <label htmlFor={FILES_INPUT} className="btn btn-secondary btn-big" role="button">
+        <label htmlFor={FILES_INPUT} className="btn btn-secondary btn-big" role="button" onClick={onPick}>
           <FileIcon size={20} /> Files
         </label>
       </div>
+      <p className="small muted">Files sent from your PC will appear here.</p>
     </Card>
   );
 }
 
-function useElapsedSince(active: boolean): number {
-  const [since] = useState(() => Date.now());
-  const [now, setNow] = useState(since);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now - since;
-}
+/** Files coming from the PC: accept, progress, then save via the share sheet. */
+function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: SenderSession }) {
+  const t = snap.incoming!;
+  const receiving = t.state === "receiving";
+  const live = useLiveProgress(() => session.incomingProgress(), receiving);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const total = t.manifest.files.reduce((n, f) => n + f.size, 0);
+  const count = plural(t.manifest.files.length, "file");
+  const rows: FileRow[] = t.manifest.files.map((f) => ({
+    id: f.id,
+    name: f.name,
+    size: f.size,
+    type: f.type,
+    status: t.savedIds.includes(f.id) ? "done" : "waiting",
+  }));
 
-function TransferCard({ snap, session }: { snap: SenderSnapshot; session: SenderSession }) {
-  const t = snap.transfer!;
-  const moving = t.state === "sending" || t.state === "finishing" || t.state === "interrupted";
-  const live = useLiveProgress(() => {
-    const p = session.progress();
-    return p && { done: p.sent, total: p.total };
-  }, moving);
-  // The card remounts per state, so this counts time spent in the current state.
-  const stuck = useElapsedSince(t.state === "interrupted") > STUCK_AFTER_MS && t.state === "interrupted";
-  const rows: FileRow[] = t.files.map((f) => ({ ...f, status: t.state === "complete" ? "done" : "waiting" }));
-  const count = plural(t.files.length, "file");
-  const elapsed = t.finishedAt ? (t.finishedAt - t.startedAt) / 1000 : 0;
-
-  if (t.state === "awaiting-accept") {
+  if (t.state === "pending") {
     return (
-      <Card center testId="send-awaiting-accept">
-        <Spinner label={`Waiting for your PC to accept ${count}…`} />
-        <FileList files={rows} limit={3} />
-        <button className="btn btn-quiet btn-block" data-testid="cancel" onClick={() => session.cancel()}>
-          Cancel
-        </button>
+      <Card testId="phone-incoming">
+        <div className="hero">
+          <span className="eyebrow">From your PC</span>
+          <h1>
+            {count} · {formatBytes(total)}
+          </h1>
+        </div>
+        <FileList files={rows} limit={4} />
+        <div className="actions">
+          <button className="btn" data-testid="phone-accept" onClick={() => session.acceptIncoming()}>
+            <DownloadIcon size={18} /> Accept
+          </button>
+          <button className="btn btn-secondary" data-testid="phone-decline" onClick={() => session.declineIncoming()}>
+            Decline
+          </button>
+        </div>
       </Card>
     );
   }
 
-  if (moving) {
+  if (receiving) {
     return (
-      <Card testId={`send-${t.state}`}>
-        <span className="eyebrow">{t.state === "interrupted" ? (stuck ? "Connection lost" : "Reconnecting…") : t.state === "finishing" ? "Finishing…" : "Sending to your PC"}</span>
-        <Progress progress={live} total={t.totalBytes} paused={t.state === "interrupted"} />
-        {stuck ? (
-          <p className="small muted">Still trying. Check that your phone and PC are on the same Wi‑Fi, or cancel and send again.</p>
-        ) : (
-          <p className="small muted">Keep this page open. If your phone locks, the transfer resumes when you unlock it.</p>
-        )}
-        <button className="btn btn-quiet btn-block" data-testid="cancel" onClick={() => session.cancel()}>
+      <Card testId="phone-recv-receiving">
+        <span className="eyebrow">Receiving from your PC</span>
+        <Progress progress={live} total={total} paused={snap.phase === "reconnecting"} />
+        <FileList files={rows} limit={4} />
+        <button className="btn btn-quiet btn-block" onClick={() => session.cancelIncoming()}>
           Cancel
         </button>
       </Card>
@@ -182,32 +207,43 @@ function TransferCard({ snap, session }: { snap: SenderSnapshot; session: Sender
   }
 
   if (t.state === "complete") {
+    const files = snap.received;
+    const share = canShareFiles(files);
+    const save = async () => {
+      setError(null);
+      setSaving(true);
+      try {
+        if (share) await shareFiles(files);
+        else downloadFiles(files);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setSaving(false);
+      }
+    };
     return (
-      <Card center testId="send-complete">
+      <Card center testId="phone-recv-complete">
         <AnimatedCheck />
-        <Hero title={`Sent ${count}`} sub={`${formatBytes(t.totalBytes)} in ${formatDuration(elapsed)}`} />
-        <button className="btn btn-big" data-testid="dismiss" onClick={() => session.dismiss()}>
-          Send more
-        </button>
+        <Hero title={`Received ${count}`} sub={share ? "Pick “Save Images” or “Save to Files” in the share sheet." : "Download them to keep them."} />
+        <div className="actions single">
+          <button className="btn btn-big" data-testid="phone-save" disabled={saving} onClick={() => void save()}>
+            {share ? <UploadIcon size={20} /> : <DownloadIcon size={20} />} {share ? "Save to Photos or Files" : "Download"}
+          </button>
+          <button className="btn btn-quiet btn-block" data-testid="phone-recv-done" onClick={() => session.dismissIncoming()}>
+            Done
+          </button>
+        </div>
+        {error && <p className="error small">{error}</p>}
       </Card>
     );
   }
 
-  // Rejected or failed. Offer to send the same files again unless the PC said no.
-  const declined = t.detail === "Declined on the PC";
   return (
-    <Card center tone="error" testId={`send-${t.state}`}>
-      <Hero icon={<AlertIcon size={26} />} title={declined ? "The PC declined" : "Transfer stopped"} sub={declined ? undefined : t.detail} />
-      <div className={`actions${declined ? " single" : ""}`}>
-        {!declined && (
-          <button className="btn" data-testid="retry" onClick={() => session.retry()}>
-            Send again
-          </button>
-        )}
-        <button className="btn btn-secondary" data-testid="dismiss" onClick={() => session.dismiss()}>
-          {declined ? "OK" : "Close"}
-        </button>
-      </div>
+    <Card center tone="error" testId={`phone-recv-${t.state}`}>
+      <Hero icon={<AlertIcon size={26} />} title="Transfer stopped" sub={t.detail} />
+      <button className="btn btn-block" onClick={() => session.dismissIncoming()}>
+        OK
+      </button>
     </Card>
   );
 }

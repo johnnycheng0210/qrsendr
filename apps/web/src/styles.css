@@ -6,8 +6,11 @@
   --muted: #6b6b6b;
   --faint: #a3a3a3;
   --line: #ebebe8;
-  --accent: #2f6bff;
+  --accent: #2258e6;
   --accent-soft: #edf2ff;
+  /* Text on an accent background, and accent-coloured text: both ≥ 4.5:1 (WCAG AA). */
+  --on-accent: #ffffff;
+  --accent-ink: #2258e6;
   --ok: #18a058;
   --ok-soft: #e9f8ef;
   --warn: #c27c0e;
@@ -33,6 +36,8 @@
     --line: #26262a;
     --accent: #5b8cff;
     --accent-soft: #1b2440;
+    --on-accent: #0b0b0c;
+    --accent-ink: #8fb0ff;
     --ok: #3ccf7f;
     --ok-soft: #12291c;
     --bad: #ff6b6b;
@@ -47,6 +52,7 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0; }
 p { line-height: 1.5; margin: 0; }
 code { word-break: break-all; font-size: 0.85em; }
 .muted { color: var(--muted); }
+.center-text { text-align: center; text-wrap: balance; margin: 0 8px; }
 .small { font-size: 0.85rem; }
 .error { color: var(--bad); }
 
@@ -73,7 +79,7 @@ main { display: grid; gap: 14px; }
 
 .hero { display: grid; gap: 6px; justify-items: inherit; }
 .hero p, .hero h1 { text-wrap: balance; }
-.hero-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); margin-bottom: 8px; animation: pop 320ms var(--ease) both; }
+.hero-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); margin-bottom: 8px; animation: pop 320ms var(--ease) both; }
 .card-error .hero-icon { background: var(--bad-soft); color: var(--bad); }
 .eyebrow { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 @keyframes pop { from { transform: scale(0.6); opacity: 0; } }
@@ -89,7 +95,7 @@ main { display: grid; gap: 14px; }
   font: inherit;
   font-weight: 600;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -102,7 +108,7 @@ main { display: grid; gap: 14px; }
 }
 .btn:active { transform: scale(0.96); }
 .btn:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.btn-secondary { background: var(--accent-soft); color: var(--accent); }
+.btn-secondary { background: var(--accent-soft); color: var(--accent-ink); }
 .btn-quiet { background: transparent; color: var(--muted); }
 .btn-block { width: 100%; }
 .btn-big { width: 100%; min-height: 58px; font-size: 1.05rem; border-radius: 16px; }
@@ -118,6 +124,31 @@ label.btn { text-align: center; }
 @media (hover: hover) { .link:hover { color: var(--text); } }
 .link-danger:hover { color: var(--bad); }
 .row { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+
+/* Secondary actions in the header (Disconnect): clearly a button, full-contrast text. */
+.chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 550;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform var(--fast) var(--ease), background-color 150ms, border-color 150ms;
+}
+.chip svg { color: var(--muted); }
+.chip:active { transform: scale(0.95); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .chip:hover { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); color: var(--bad); } .chip:hover svg { color: var(--bad); } }
+@media (pointer: coarse) { .chip { min-height: 44px; padding: 0 16px; } }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; opacity: 0; }
 
@@ -170,7 +201,7 @@ details[open] code { display: block; margin-top: 8px; color: var(--text); }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
 /* ---- drop zone (PC) ----------------------------------------------------- */
-.dropzone { position: fixed; inset: 12px; border: 2px dashed var(--accent); border-radius: 28px; background: color-mix(in srgb, var(--accent-soft) 80%, transparent); display: grid; place-items: center; font-weight: 600; color: var(--accent); z-index: 10; animation: enter 160ms var(--ease) both; pointer-events: none; }
+.dropzone { position: fixed; inset: 12px; border: 2px dashed var(--accent); border-radius: 28px; background: color-mix(in srgb, var(--accent-soft) 80%, transparent); display: grid; place-items: center; font-weight: 600; color: var(--accent-ink); z-index: 10; animation: enter 160ms var(--ease) both; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }

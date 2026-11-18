@@ -75,7 +75,7 @@ test.describe("transfer", () => {
     await pc.getByTestId("accept-folder").click();
     await expectPcTransferComplete(pc);
     await pc.getByTestId("dismiss").click();
-    await phone.getByTestId("dismiss").click();
+    await phone.getByTestId("send-dismiss").click();
 
     // Same name again: the PC keeps the old one and saves "photo (1).jpg".
     const second = files.create("photo.jpg", 300_000);
@@ -93,7 +93,7 @@ test.describe("transfer", () => {
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([f.path]);
     await pc.getByTestId("decline").click();
-    await expect(phone.getByTestId("send-rejected")).toContainText("The PC declined");
+    await expect(phone.getByTestId("send-rejected")).toContainText("Your PC declined");
     expect(await receivedFolder(pc)).toEqual({});
   });
 
@@ -103,7 +103,7 @@ test.describe("transfer", () => {
     await phone.getByTestId("pick-files").setInputFiles([big.path]);
     await pc.getByTestId("accept-folder").click();
     await expect(phone.getByTestId("send-sending")).toBeVisible();
-    await phone.getByTestId("cancel").click();
+    await phone.getByTestId("send-cancel").click();
     await expect(pc.getByTestId("transfer-rejected")).toContainText("Cancelled by sender");
     await expect.poll(async () => Object.keys(await receivedFolder(pc))).toEqual([]);
   });
@@ -278,7 +278,7 @@ test.describe("pairing lifecycle", () => {
     await expect(phone.getByTestId("send-rejected")).toContainText("send the files again", { timeout: 30_000 });
     await expect(pc.getByText("Connected to iPhone")).toBeVisible();
     // One tap sends the same files again.
-    await phone.getByTestId("retry").click();
+    await phone.getByTestId("send-retry").click();
     await pc.getByTestId("accept-folder").click();
     await expectPcTransferComplete(pc, 60_000);
     expect(Object.keys(await receivedFolder(pc))).toEqual(["big.mov"]);
