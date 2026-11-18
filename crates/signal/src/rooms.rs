@@ -55,7 +55,7 @@ impl RoomError {
         match self {
             RoomError::NotFound => "This code has expired or was never valid. Scan a fresh QR code.",
             RoomError::Taken => "Another device already used this code. Scan a fresh QR code.",
-            RoomError::Forbidden => "Not allowed to rejoin this room.",
+            RoomError::Forbidden => "This pairing has ended. Scan the QR code on your PC to connect again.",
             RoomError::Full => "The server is busy. Try again in a minute.",
         }
     }
@@ -71,6 +71,8 @@ struct Slot<T> {
 struct Room<T> {
     host: Slot<T>,
     guest: Option<Slot<T>>,
+    /// The host showed its QR code again: the next `join` may take over the guest slot.
+    reopened: bool,
     expires_at: Instant,
 }
 
@@ -96,6 +98,16 @@ impl<T> Room<T> {
     fn anyone_connected(&self) -> bool {
         self.host.conn.is_some() || self.guest.as_ref().is_some_and(|g| g.conn.is_some())
     }
+}
+
+/// Outcome of a successful join.
+#[derive(Debug)]
+pub struct Joined<T> {
+    pub token: String,
+    /// The host, if connected; it should be told a device joined.
+    pub host: Option<T>,
+    /// The previous guest's connection, when this join took over a reopened room.
+    pub replaced: Option<T>,
 }
 
 /// Outcome of a successful reconnect.
@@ -149,32 +161,46 @@ impl<T: Clone> Registry<T> {
                 conn: Some((conn, handle)),
             },
             guest: None,
+            reopened: false,
             expires_at: now + self.ttl,
         };
         self.rooms.insert(id.clone(), room);
         Ok((id, token))
     }
 
-    /// First (and only) guest joins. Returns `(guest_token, host handle if connected)`.
-    pub fn join(
-        &mut self,
-        room_id: &str,
-        conn: ConnId,
-        handle: T,
-        now: Instant,
-    ) -> Result<(String, Option<T>), RoomError> {
+    /// A guest joins: the first one, or a new one after the host reopened the room.
+    pub fn join(&mut self, room_id: &str, conn: ConnId, handle: T, now: Instant) -> Result<Joined<T>, RoomError> {
         let ttl = self.ttl;
         let room = self.live_room(room_id, now)?;
-        if room.guest.is_some() {
+        if room.guest.is_some() && !room.reopened {
             return Err(RoomError::Taken);
         }
         let token = random_hex::<16>();
-        room.guest = Some(Slot {
+        let previous = room.guest.replace(Slot {
             token: token.clone(),
             conn: Some((conn, handle)),
         });
+        room.reopened = false;
         room.expires_at = now + ttl;
-        Ok((token, room.peer(Role::Guest).cloned()))
+        Ok(Joined {
+            token,
+            host: room.peer(Role::Guest).cloned(),
+            replaced: previous.and_then(|slot| slot.conn).map(|(_, old)| old),
+        })
+    }
+
+    /// The host shows its QR code again so a device can (re)pair by scanning it, e.g. after
+    /// the phone's page was closed. The next join replaces the current guest, whose token
+    /// stops working. Withdrawn if the current guest reconnects first.
+    pub fn reopen(&mut self, room_id: &str, conn: ConnId, now: Instant) -> Result<(), RoomError> {
+        let ttl = self.ttl;
+        let room = self.rooms.get_mut(room_id).ok_or(RoomError::NotFound)?;
+        if room.host.conn.as_ref().map(|(c, _)| *c) != Some(conn) {
+            return Err(RoomError::Forbidden);
+        }
+        room.reopened = room.guest.is_some();
+        room.expires_at = room.expires_at.max(now + ttl);
+        Ok(())
     }
 
     /// Either side returns with its token after its connection dropped.
@@ -195,6 +221,9 @@ impl<T: Clone> Registry<T> {
         } else {
             return Err(RoomError::Forbidden);
         };
+        if role == Role::Guest {
+            room.reopened = false; // the original device is back; withdraw the invitation
+        }
         let slot = room.slot_mut(role).expect("role was matched above");
         let replaced = slot.conn.replace((conn, handle)).map(|(_, old)| old);
         room.expires_at = now + ttl;
@@ -291,9 +320,10 @@ mod tests {
         let mut reg = registry();
         let now = Instant::now();
         let (id, _) = reg.create(1, "host", now).unwrap();
-        let (token, host) = reg.join(&id, 2, "guest", now).unwrap();
-        assert_eq!(token.len(), 32);
-        assert_eq!(host, Some("host"));
+        let joined = reg.join(&id, 2, "guest", now).unwrap();
+        assert_eq!(joined.token.len(), 32);
+        assert_eq!(joined.host, Some("host"));
+        assert_eq!(joined.replaced, None);
         assert_eq!(reg.join(&id, 3, "intruder", now).unwrap_err(), RoomError::Taken);
     }
 
@@ -339,7 +369,7 @@ mod tests {
         let mut reg = registry();
         let now = Instant::now();
         let (id, _) = reg.create(1, "host", now).unwrap();
-        let (token, _) = reg.join(&id, 2, "guest-old", now).unwrap();
+        let token = reg.join(&id, 2, "guest-old", now).unwrap().token;
         let r = reg.reconnect(&id, &token, 3, "guest-new", now).unwrap();
         assert_eq!(r.role, Role::Guest);
         assert_eq!(r.peer, Some("host"));
@@ -392,7 +422,7 @@ mod tests {
         let mut reg = registry();
         let t0 = Instant::now();
         let (id, _) = reg.create(1, "host", t0).unwrap();
-        let (token, _) = reg.join(&id, 2, "guest", t0).unwrap();
+        let token = reg.join(&id, 2, "guest", t0).unwrap().token;
         let t1 = t0 + TTL - Duration::from_secs(1);
         reg.peer_of(&id, Role::Guest, 2, t1);
         reg.leave(&id, Role::Guest, 2, t1);
@@ -413,5 +443,47 @@ mod tests {
         // Once the old rooms expire, capacity frees up.
         assert!(reg.create(3, "c", now + TTL).is_ok());
         assert_eq!(reg.len(), 1);
+    }
+
+    #[test]
+    fn reopened_room_lets_a_new_device_take_over() {
+        let mut reg = registry();
+        let now = Instant::now();
+        let (id, _) = reg.create(1, "host", now).unwrap();
+        let old_token = reg.join(&id, 2, "old-phone", now).unwrap().token;
+        assert_eq!(reg.join(&id, 3, "new-phone", now).unwrap_err(), RoomError::Taken);
+
+        reg.reopen(&id, 1, now).unwrap();
+        let joined = reg.join(&id, 3, "new-phone", now).unwrap();
+        assert_eq!(joined.host, Some("host"));
+        assert_eq!(joined.replaced, Some("old-phone"));
+        // The old phone's token no longer works, and the room is single-use again.
+        assert_eq!(
+            reg.reconnect(&id, &old_token, 4, "old-again", now).unwrap_err(),
+            RoomError::Forbidden
+        );
+        assert_eq!(reg.join(&id, 5, "third", now).unwrap_err(), RoomError::Taken);
+        assert_eq!(reg.peer_of(&id, Role::Host, 1, now), Some("new-phone"));
+    }
+
+    #[test]
+    fn original_device_returning_withdraws_the_reopen() {
+        let mut reg = registry();
+        let now = Instant::now();
+        let (id, _) = reg.create(1, "host", now).unwrap();
+        let token = reg.join(&id, 2, "phone", now).unwrap().token;
+        reg.reopen(&id, 1, now).unwrap();
+        reg.reconnect(&id, &token, 3, "phone-back", now).unwrap();
+        assert_eq!(reg.join(&id, 4, "other", now).unwrap_err(), RoomError::Taken);
+    }
+
+    #[test]
+    fn only_the_host_connection_can_reopen() {
+        let mut reg = registry();
+        let now = Instant::now();
+        let (id, _) = reg.create(1, "host", now).unwrap();
+        reg.join(&id, 2, "phone", now).unwrap();
+        assert_eq!(reg.reopen(&id, 2, now).unwrap_err(), RoomError::Forbidden);
+        assert_eq!(reg.reopen("nope", 1, now).unwrap_err(), RoomError::NotFound);
     }
 }

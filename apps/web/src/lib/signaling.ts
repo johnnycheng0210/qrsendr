@@ -8,7 +8,9 @@ export type ServerMessage =
   | { type: "created"; roomId: string; token: string; ttlMs: number }
   | { type: "joined"; roomId: string; token: string }
   | { type: "reconnected"; role: "host" | "guest"; peerPresent: boolean }
-  | { type: "peer-joined" }
+  /** `newDevice`: a fresh join (possibly a different device), not a reconnect. */
+  | { type: "peer-joined"; newDevice: boolean }
+  | { type: "reopened" }
   | { type: "peer-left" }
   | { type: "signal"; data: SignalData }
   | { type: "expired" }
@@ -80,6 +82,13 @@ export class SignalingClient {
   send(data: SignalData): boolean {
     if (!this.isOpen) return false;
     this.ws!.send(JSON.stringify({ type: "signal", data }));
+    return true;
+  }
+
+  /** PC only: let the next device that scans the QR code (re)pair, replacing the current one. */
+  reopen(): boolean {
+    if (!this.isOpen) return false;
+    this.ws!.send(JSON.stringify({ type: "reopen" }));
     return true;
   }
 

@@ -28,6 +28,10 @@ export interface SenderSnapshot {
   incoming: IncomingView | null;
   /** Files received from the PC and staged here, ready to save (share sheet / download). */
   received: File[];
+  /** Files picked while sending; they go out as soon as the current transfer finishes. */
+  queued: { count: number; bytes: number };
+  /** The phone itself has no network (Wi‑Fi off, airplane mode). */
+  offline: boolean;
 }
 
 /** If the PC hasn't re-offered this long after we're back, ask it to. */
@@ -40,13 +44,13 @@ export class SenderSession extends Store<SenderSnapshot> {
   private disposed = false;
   private stopPathWatch: (() => void) | null = null;
   private readonly hub = new TransferHub({
-    onChange: ({ outgoing, incoming }) => this.set({ transfer: outgoing, incoming }),
+    onChange: ({ outgoing, incoming, queued }) => this.set({ transfer: outgoing, incoming, queued }),
     maxMessageSize: () => this.peer?.maxMessageSize ?? null,
     onZombieChannel: () => this.peer?.restart(),
   });
 
   constructor(private readonly roomId: string) {
-    super({ phase: "joining", signaling: "connecting", error: null, path: null, transfer: null, incoming: null, received: [] });
+    super({ phase: "joining", signaling: "connecting", error: null, path: null, transfer: null, incoming: null, received: [], queued: { count: 0, bytes: 0 }, offline: !navigator.onLine });
   }
 
   async start(): Promise<void> {
@@ -113,6 +117,8 @@ export class SenderSession extends Store<SenderSnapshot> {
     document.addEventListener("visibilitychange", this.onVisibility);
     window.addEventListener("pageshow", this.onVisibility);
     window.addEventListener("online", this.onVisibility);
+    window.addEventListener("online", this.onNetwork);
+    window.addEventListener("offline", this.onNetwork);
   }
 
   // ---- sending (phone → PC) --------------------------------------------------
@@ -180,8 +186,10 @@ export class SenderSession extends Store<SenderSnapshot> {
     this.end("Disconnected. To send more, scan the QR code on your PC again.");
   }
 
+  /** Try to reach the PC again right now (instead of waiting for the next automatic attempt). */
   retryConnection(): void {
     this.set({ phase: "connecting" });
+    this.signaling?.wake();
     void this.peer?.start();
   }
 
@@ -198,6 +206,8 @@ export class SenderSession extends Store<SenderSnapshot> {
     document.removeEventListener("visibilitychange", this.onVisibility);
     window.removeEventListener("pageshow", this.onVisibility);
     window.removeEventListener("online", this.onVisibility);
+    window.removeEventListener("online", this.onNetwork);
+    window.removeEventListener("offline", this.onNetwork);
     this.hub.endAll("The phone closed PC Drop");
     this.hub.dispose();
     this.peer?.close();
@@ -205,6 +215,10 @@ export class SenderSession extends Store<SenderSnapshot> {
   }
 
   // ---------------------------------------------------------------------------
+
+  private readonly onNetwork = (): void => {
+    this.set({ offline: !navigator.onLine });
+  };
 
   private readonly onVisibility = (): void => {
     if (document.visibilityState !== "visible") return;

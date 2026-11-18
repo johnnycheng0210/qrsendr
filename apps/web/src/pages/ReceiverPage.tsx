@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertIcon, AnimatedCheck, CloseIcon, DownloadIcon, FolderIcon, PhoneIcon, UploadIcon, WifiOffIcon } from "../components/icons.tsx";
+import { AlertIcon, AnimatedCheck, CloseIcon, QrIcon, DownloadIcon, FolderIcon, PhoneIcon, UploadIcon, WifiOffIcon } from "../components/icons.tsx";
 import { OutgoingCard } from "../components/transfer-cards.tsx";
 import { Card, ConnectionPill, FileList, Hero, Progress, QrCode, Shell, Spinner, type FileRow } from "../components/ui.tsx";
 import { formatBytes, plural } from "../lib/format.ts";
@@ -97,7 +97,7 @@ export function ReceiverPage() {
     return dir;
   };
 
-  const acceptToFolder = async (choose: boolean) => {
+  const acceptToFolder = async (choose: boolean, always = false) => {
     let dir = folder;
     if (choose || !dir) {
       dir = await chooseFolder();
@@ -106,17 +106,30 @@ export function ReceiverPage() {
       return; // the user declined to let us write there again
     }
     session.accept({ kind: "folder", dir });
+    if (always) session.setAutoAccept({ kind: "folder", dir });
+  };
+
+  const acceptToDownloads = (always = false) => {
+    const target = { kind: "download", mode: forcedDownloadMode() ?? downloadMode } as const;
+    session.accept(target);
+    if (always) session.setAutoAccept(target);
   };
 
   const device = snap.peerDevice ?? "phone";
-  const canSend = snap.phase === "connected" && (!snap.outgoing || snap.outgoing.state === "complete" || snap.outgoing.state === "failed" || snap.outgoing.state === "rejected");
+  // Files picked or dropped while a transfer runs are queued, so sending is always possible.
+  const canSend = snap.phase === "connected";
+  const sendingNow = !!snap.outgoing && !["complete", "failed", "rejected"].includes(snap.outgoing.state);
   const dragging = useFileDrop(canSend, (files) => {
-    if (snap.outgoing) session.dismissSend();
+    if (snap.outgoing && !sendingNow) session.dismissSend();
     session.sendFiles(files);
   });
   const paired = snap.phase === "connected" || snap.phase === "reconnecting";
   const status = paired ? (
-    <ConnectionPill label={`Connected to ${snap.peerDevice ?? "your phone"}`} path={snap.path} busy={snap.phase === "reconnecting"} />
+    <ConnectionPill
+      label={snap.phase === "reconnecting" ? `${snap.peerDevice ?? "Phone"} disconnected` : `Connected to ${snap.peerDevice ?? "your phone"}`}
+      path={snap.phase === "reconnecting" ? null : snap.path}
+      busy={snap.phase === "reconnecting"}
+    />
   ) : null;
 
   return (
@@ -124,9 +137,16 @@ export function ReceiverPage() {
       status={status}
       action={
         paired && (
-          <button className="chip" data-testid="pair-new" aria-label={`Disconnect from your ${device} and show a new QR code`} onClick={() => session.pairNewPhone()}>
-            <CloseIcon size={16} /> Disconnect
-          </button>
+          <div className="row tight">
+            {!snap.rescan && (
+              <button className="chip" data-testid="show-qr" aria-label="Show the QR code to reconnect your phone" onClick={() => session.showQr()}>
+                <QrIcon size={16} /> QR code
+              </button>
+            )}
+            <button className="chip" data-testid="pair-new" aria-label={`Disconnect from your ${device} and show a new QR code`} onClick={() => session.pairNewPhone()}>
+              <CloseIcon size={16} /> Disconnect
+            </button>
+          </div>
         )
       }
     >
@@ -145,6 +165,22 @@ export function ReceiverPage() {
         }}
       />
       {dragging && <div className="dropzone">Drop to send to your {device}</div>}
+      {paired && snap.rescan && snap.joinUrl && (
+        <Card center testId="rescan">
+          <QrCode value={snap.joinUrl} />
+          <Hero
+            title="Scan to reconnect"
+            sub={`Scan with your ${device} if its page was closed, or with another phone. Whichever connects takes over this session.`}
+          />
+          <details>
+            <summary>Can't scan?</summary>
+            <code data-testid="rescan-url">{snap.joinUrl}</code>
+          </details>
+          <button className="btn btn-quiet btn-block" onClick={() => session.hideQr()}>
+            Hide
+          </button>
+        </Card>
+      )}
       {snap.outgoing && (
         <OutgoingCard
           key={`${snap.outgoing.transferId}-${snap.outgoing.state}`}
@@ -157,6 +193,18 @@ export function ReceiverPage() {
           testPrefix="pc-send"
         />
       )}
+      {sendingNow && (
+        <div className="add-more">
+          <span className="small muted" data-testid="pc-queued">
+            {snap.queued.count > 0
+              ? `${plural(snap.queued.count, "more file")} queued (${formatBytes(snap.queued.bytes)}). ${snap.queued.count === 1 ? "It'll" : "They'll"} go next.`
+              : "Drop more files here, or"}
+          </span>
+          <label htmlFor={PC_PICK} className="chip" role="button">
+            <UploadIcon size={16} /> Add more files
+          </label>
+        </div>
+      )}
       {snap.transfer ? (
         <TransferCard
           key={`${snap.transfer.manifest.transferId}-${snap.transfer.state}`}
@@ -164,7 +212,7 @@ export function ReceiverPage() {
           session={session}
           folder={folder}
           onAcceptFolder={acceptToFolder}
-          onAcceptDownload={() => session.accept({ kind: "download", mode: forcedDownloadMode() ?? downloadMode })}
+          onAcceptDownload={acceptToDownloads}
         />
       ) : snap.outgoing ? null : (
         <ConnectionCard key={snap.phase} snap={snap} session={session} device={device} folder={folder} onChangeFolder={chooseFolder} />
@@ -219,6 +267,14 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
           {snap.path?.kind === "internet" && (
             <p className="small muted">Your devices seem to be on different networks, so transfers may be slower.</p>
           )}
+          {snap.autoAccept && (
+            <p className="small muted" data-testid="auto-accept-on">
+              Accepting automatically into {snap.autoAccept.kind === "folder" ? `“${snap.autoAccept.dir.name}”` : "Downloads"}.{" "}
+              <button className="link" onClick={() => session.setAutoAccept(null)}>
+                Turn off
+              </button>
+            </p>
+          )}
           {folder && (
             <p className="small muted">
               Folder: {folder.name}{" "}
@@ -238,8 +294,11 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
     case "reconnecting":
       return (
         <Card center tone="warn" testId="reconnecting">
-          <Spinner label={`Waiting for your ${device}…`} />
-          <p className="small muted">If it locked, unlock it and keep PC Drop open. Transfers pick up where they stopped.</p>
+          <Spinner label={`Your ${device} disconnected. Waiting for it to come back…`} />
+          <p className="small muted">
+            If it locked or lost Wi‑Fi, it reconnects by itself and transfers pick up where they stopped. If its page was
+            closed, scan the QR code.
+          </p>
         </Card>
       );
     case "blocked":
@@ -271,8 +330,8 @@ interface TransferCardProps {
   snap: ReceiverSnapshot;
   session: ReceiverSession;
   folder: FileSystemDirectoryHandle | null;
-  onAcceptFolder(choose: boolean): Promise<void>;
-  onAcceptDownload(): void;
+  onAcceptFolder(choose: boolean, always: boolean): Promise<void>;
+  onAcceptDownload(always: boolean): void;
 }
 
 function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload }: TransferCardProps) {
@@ -283,6 +342,7 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
     return p && { done: p.received, total: p.total };
   }, receiving);
   const [error, setError] = useState<string | null>(null);
+  const [always, setAlways] = useState(false);
   const total = t.manifest.files.reduce((n, f) => n + f.size, 0);
   const perFile = receiving || t.state === "complete" ? session.progress()?.perFile : undefined;
   const rows: FileRow[] = t.manifest.files.map((f) => ({
@@ -310,18 +370,22 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
         </div>
         <FileList files={rows} limit={4} />
         <div className={`actions${canPickFolder() ? "" : " single"}`}>
-          <button className="btn" data-testid="accept-download" onClick={onAcceptDownload}>
+          <button className="btn" data-testid="accept-download" onClick={() => onAcceptDownload(always)}>
             <DownloadIcon size={18} /> Save to Downloads
           </button>
           {canPickFolder() && (
-            <button className="btn btn-secondary" data-testid="accept-folder" onClick={guard(() => onAcceptFolder(!folder))}>
+            <button className="btn btn-secondary" data-testid="accept-folder" onClick={guard(() => onAcceptFolder(!folder, always))}>
               <FolderIcon size={18} /> {folder ? folder.name : "Choose folder"}
             </button>
           )}
         </div>
+        <label className="toggle">
+          <input type="checkbox" data-testid="always-accept" checked={always} onChange={(e) => setAlways(e.currentTarget.checked)} />
+          <span>Always accept from this {device} until it disconnects</span>
+        </label>
         <div className="row small">
           {folder && (
-            <button className="link" onClick={guard(() => onAcceptFolder(true))}>
+            <button className="link" onClick={guard(() => onAcceptFolder(true, always))}>
               Other folder…
             </button>
           )}

@@ -57,7 +57,7 @@ async fn pair(addr: &str) -> (Ws, Ws, String, String, String) {
     let joined = recv(&mut guest).await;
     assert_eq!(joined["type"], "joined");
     let guest_token = joined["token"].as_str().unwrap().to_owned();
-    assert_eq!(recv(&mut host).await["type"], "peer-joined");
+    assert_eq!(recv(&mut host).await, json!({"type": "peer-joined", "newDevice": true}));
     (host, guest, room, host_token, guest_token)
 }
 
@@ -280,4 +280,40 @@ async fn http_get(addr: &str, path: &str) -> String {
     let mut out = String::new();
     stream.read_to_string(&mut out).await.unwrap();
     out
+}
+
+#[tokio::test]
+async fn reopened_room_lets_a_rescanning_phone_take_over() {
+    let (addr, _) = start(Config::default()).await;
+    let (mut host, mut old_phone, room, _, old_token) = pair(&addr).await;
+
+    send(&mut host, json!({"type": "reopen"})).await;
+    assert_eq!(recv(&mut host).await, json!({"type": "reopened"}));
+
+    let mut new_phone = connect(&addr).await;
+    send(&mut new_phone, json!({"type": "join", "roomId": room})).await;
+    assert_eq!(recv(&mut new_phone).await["type"], "joined");
+    assert_eq!(recv(&mut host).await, json!({"type": "peer-joined", "newDevice": true}));
+    assert_eq!(recv(&mut old_phone).await["type"], "__closed");
+
+    // The replaced phone can't come back with its old token.
+    let mut again = connect(&addr).await;
+    send(
+        &mut again,
+        json!({"type": "reconnect", "roomId": room, "token": old_token}),
+    )
+    .await;
+    assert_eq!(recv(&mut again).await["code"], "forbidden");
+
+    // Signals flow to the new phone.
+    send(&mut host, json!({"type": "signal", "data": {"n": 7}})).await;
+    assert_eq!(recv(&mut new_phone).await["data"]["n"], 7);
+}
+
+#[tokio::test]
+async fn only_the_host_may_reopen() {
+    let (addr, _) = start(Config::default()).await;
+    let (_host, mut guest, ..) = pair(&addr).await;
+    send(&mut guest, json!({"type": "reopen"})).await;
+    assert_eq!(recv(&mut guest).await["code"], "not-host");
 }

@@ -42,16 +42,29 @@ export interface ReceiverSnapshot {
   transfer: IncomingView | null;
   /** Outgoing transfer (PC → phone). */
   outgoing: OutgoingView | null;
+  /** Files queued to send to the phone after the current transfer. */
+  queued: { count: number; bytes: number };
+  /** While paired: the QR code is on screen again so a device can (re)pair by scanning. */
+  rescan: boolean;
+  /** Where incoming transfers are saved without asking, until the phone disconnects. */
+  autoAccept: SaveTarget | null;
   /** Completed transfers this session, newest first. */
   history: { transferId: string; files: number; bytes: number }[];
 }
+
+/** How long the phone may be gone before the QR code is shown again. */
+const PHONE_AWAY_QR_MS = 8000;
 
 export class ReceiverSession extends Store<ReceiverSnapshot> {
   private signaling: SignalingClient | null = null;
   private peer: PeerLink | null = null;
   private disposed = false;
   private readonly hub = new TransferHub({
-    onChange: ({ incoming, outgoing }) => this.set({ transfer: incoming, outgoing }),
+    onChange: ({ incoming, outgoing, queued }) => this.set({ transfer: incoming, outgoing, queued }),
+    onOffer: () => {
+      const target = this.getSnapshot().autoAccept;
+      if (target) queueMicrotask(() => this.accept(target));
+    },
     maxMessageSize: () => this.peer?.maxMessageSize ?? null,
     onZombieChannel: () => this.peer?.restart(),
     onIncomingComplete: (manifest, bytes) =>
@@ -60,7 +73,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
   private stopPathWatch: (() => void) | null = null;
 
   constructor() {
-    super({ phase: "starting", signaling: "connecting", joinUrl: null, error: null, path: null, peerDevice: null, transfer: null, outgoing: null, history: [] });
+    super({ phase: "starting", signaling: "connecting", joinUrl: null, error: null, path: null, peerDevice: null, transfer: null, outgoing: null, queued: { count: 0, bytes: 0 }, rescan: false, autoAccept: null, history: [] });
   }
 
   private origin = location.origin;
@@ -80,10 +93,12 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
    * same one, again) can pair. The phone is told it was disconnected.
    */
   pairNewPhone(): void {
+    this.wasPaired = false;
+    this.clearAwayTimer();
     this.signaling?.send({ kind: "bye" });
     this.hub.endAll("Disconnected on the PC");
     hostRoom.save(null);
-    this.set({ phase: "starting", joinUrl: null, error: null, peerDevice: null });
+    this.set({ phase: "starting", joinUrl: null, error: null, peerDevice: null, rescan: false, autoAccept: null });
     this.connect(null);
   }
 
@@ -127,11 +142,20 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
               if (msg.peerPresent && peer.state !== "connected") void peer.start();
               break;
             case "peer-joined":
-              // The phone (re)appeared: negotiate a fresh connection unless ours still works.
-              if (peer.state !== "connected") {
+              this.set({ rescan: false });
+              if (msg.newDevice && this.wasPaired) {
+                // A device scanned the re-shown QR code: it replaces the previous phone.
+                this.hub.endAll("Another device connected");
+                this.set({ phase: "connecting", peerDevice: null, autoAccept: null, path: null });
+                void peer.start();
+              } else if (peer.state !== "connected") {
+                // The phone (re)appeared: negotiate a fresh connection unless ours still works.
                 this.set({ phase: "connecting" });
                 void peer.start();
               }
+              break;
+            case "reopened":
+              this.set({ rescan: true });
               break;
             case "peer-left":
               break; // its signaling socket dropped; the direct link may well still be up
@@ -159,6 +183,21 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
 
   private joinUrl(roomId: string): string {
     return `${this.origin}/r/${roomId}`;
+  }
+
+  /** Show the QR code again (while paired), so this or another phone can scan in. */
+  showQr(): void {
+    this.signaling?.reopen();
+  }
+
+  /** Take the re-shown QR code off the screen (the current pairing stays as it is). */
+  hideQr(): void {
+    this.set({ rescan: false });
+  }
+
+  /** Accept incoming transfers to `target` without asking, until the phone disconnects. */
+  setAutoAccept(target: SaveTarget | null): void {
+    this.set({ autoAccept: target });
   }
 
   /** Accept the pending incoming transfer, saving to `target`. */
@@ -226,6 +265,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
 
   dispose(): void {
     this.disposed = true;
+    this.clearAwayTimer();
     this.stopPathWatch?.();
     this.hub.endAll("The PC closed PC Drop");
     this.hub.dispose();
@@ -235,8 +275,29 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
 
   // ---------------------------------------------------------------------------
 
+  /** Paired at least once with the current room (so a fresh join means a different device). */
+  private wasPaired = false;
+  private awayTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private clearAwayTimer(): void {
+    if (this.awayTimer !== null) clearTimeout(this.awayTimer);
+    this.awayTimer = null;
+  }
+
   private onPeerState(state: PeerState): void {
     const phase = this.getSnapshot().phase;
+    if (state === "connected") {
+      this.wasPaired = true;
+      this.clearAwayTimer();
+      this.set({ rescan: false });
+    } else if (this.wasPaired && this.awayTimer === null) {
+      // The direct link is down. If it isn't back soon, whatever signaling says, put the
+      // QR code up so the phone (or another) can scan back in. Only a working link cancels this.
+      this.awayTimer = setTimeout(() => {
+        this.awayTimer = null;
+        if (this.peer?.state !== "connected" && !this.disposed) this.showQr();
+      }, PHONE_AWAY_QR_MS);
+    }
     this.stopPathWatch?.();
     this.stopPathWatch = null;
     if (state === "connected") {

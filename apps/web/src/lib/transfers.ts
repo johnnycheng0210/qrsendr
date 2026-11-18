@@ -49,6 +49,8 @@ export interface IncomingView {
 export interface TransferViews {
   outgoing: OutgoingView | null;
   incoming: IncomingView | null;
+  /** Files picked while a transfer was running; they go out together as the next transfer. */
+  queued: { count: number; bytes: number };
 }
 
 export function fileSource(id: number, file: File): FileSource {
@@ -71,14 +73,17 @@ export interface TransferHubOptions {
   maxMessageSize(): number | null;
   /** Our send failed though the channel claims to be open: the link is a zombie. */
   onZombieChannel?(): void;
+  /** The other side offered files (an incoming transfer is now pending). */
+  onOffer?(manifest: ManifestMessage): void;
   /** A finished incoming transfer (for history). */
   onIncomingComplete?(manifest: ManifestMessage, bytes: number): void;
 }
 
 export class TransferHub {
   private readonly router = new TransferRouter((manifest) => this.offer(manifest));
-  private views: TransferViews = { outgoing: null, incoming: null };
+  private views: TransferViews = { outgoing: null, incoming: null, queued: { count: 0, bytes: 0 } };
   private lastFiles: File[] = [];
+  private queue: File[] = [];
   private sinkFactory: SinkFactory | null = null;
   private channel: RTCDataChannel | null = null;
   private resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -127,8 +132,21 @@ export class TransferHub {
 
   // ---- outgoing ------------------------------------------------------------
 
+  /**
+   * Send `files` now, or, if a transfer is already running, queue them to go out
+   * automatically as soon as it completes (so picking more never waits).
+   */
   send(files: File[]): void {
-    if (files.length === 0 || (this.outgoing && !this.outgoing.isFinished)) return;
+    if (files.length === 0) return;
+    if (this.outgoing && !this.outgoing.isFinished) {
+      this.queue.push(...files);
+      this.updateQueue();
+      return;
+    }
+    this.start(files);
+  }
+
+  private start(files: File[]): void {
     this.lastFiles = files;
     const sources = files.map((file, i) => fileSource(i, file));
     const max = this.options.maxMessageSize();
@@ -141,6 +159,9 @@ export class TransferHub {
         if (state === "interrupted" && this.channel?.readyState === "open") this.options.onZombieChannel?.();
         const out = this.views.outgoing;
         if (out) this.update({ outgoing: { ...out, state, detail, finishedAt: FINISHED.has(state) ? performance.now() : null } });
+        // Done: the next batch (picked meanwhile) goes straight out. After a failure the
+        // queue waits, so "Send again" or "Close" decides what happens to it.
+        if (state === "complete" && this.queue.length > 0) setTimeout(() => this.startQueued(), 0);
       },
     });
     this.update({
@@ -156,20 +177,43 @@ export class TransferHub {
     this.router.setOutgoing(sender);
   }
 
+  /** Stop the running transfer and drop anything queued behind it. */
   cancelOutgoing(reason?: string): void {
+    this.queue = [];
+    this.updateQueue();
     this.outgoing?.cancel(reason);
   }
 
   retryOutgoing(): void {
     if (this.lastFiles.length === 0 || (this.outgoing && !this.outgoing.isFinished)) return;
     this.router.setOutgoing(null);
-    this.send(this.lastFiles);
+    this.start(this.lastFiles);
   }
 
+  /** Clear a finished transfer from the screen; queued files then go out (or are dropped after a failure). */
   dismissOutgoing(): void {
-    if (this.outgoing && !this.outgoing.isFinished) return;
+    const out = this.outgoing;
+    if (out && !out.isFinished) return;
     this.router.setOutgoing(null);
     this.update({ outgoing: null });
+    if (out?.state === "complete" && this.queue.length > 0) this.startQueued();
+    else if (this.queue.length > 0) {
+      this.queue = [];
+      this.updateQueue();
+    }
+  }
+
+  private startQueued(): void {
+    if (this.queue.length === 0 || (this.outgoing && !this.outgoing.isFinished)) return;
+    const files = this.queue;
+    this.queue = [];
+    this.updateQueue();
+    this.router.setOutgoing(null);
+    this.start(files);
+  }
+
+  private updateQueue(): void {
+    this.update({ queued: { count: this.queue.length, bytes: this.queue.reduce((n, f) => n + f.size, 0) } });
   }
 
   outgoingProgress(): { done: number; total: number } | null {
@@ -214,9 +258,10 @@ export class TransferHub {
     this.clearResumeWait();
     if (this.outgoing && !this.outgoing.isFinished) this.outgoing.cancel(reason);
     if (this.incoming && !this.incoming.isFinished) this.incoming.reject(reason);
+    this.queue = [];
     this.router.setOutgoing(null);
     this.router.setIncoming(null);
-    this.update({ outgoing: null, incoming: null });
+    this.update({ outgoing: null, incoming: null, queued: { count: 0, bytes: 0 } });
   }
 
   dispose(): void {
@@ -248,6 +293,7 @@ export class TransferHub {
       incoming: { manifest, state: "pending", target: null, savedNames: {}, savedIds: [], startedAt: null, finishedAt: null },
     });
     this.router.setIncoming(receiver);
+    this.options.onOffer?.(manifest);
   }
 
   private clearResumeWait(): void {

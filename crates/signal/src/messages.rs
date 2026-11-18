@@ -15,6 +15,8 @@ pub enum ClientMsg {
     Join { room_id: String },
     /// Either side: come back after a dropped connection.
     Reconnect { room_id: String, token: String },
+    /// PC: show the QR code again; the next device to join replaces the current one.
+    Reopen,
     /// Relay to the other device as-is.
     Signal { data: Value },
 }
@@ -35,8 +37,13 @@ pub enum ServerMsg {
         role: Role,
         peer_present: bool,
     },
-    /// The other device connected (for the first time, or again after a drop).
-    PeerJoined,
+    /// The other device connected. `new_device`: a fresh join (negotiate from scratch,
+    /// drop transfers with the previous device) rather than a reconnect.
+    PeerJoined {
+        new_device: bool,
+    },
+    /// The room accepts one new join (answer to `reopen`).
+    Reopened,
     /// The other device's signaling connection went away (it may come back).
     PeerLeft,
     Signal {
@@ -123,8 +130,8 @@ mod tests {
             json!({"type": "reconnected", "role": "guest", "peerPresent": true})
         );
         assert_eq!(
-            serde_json::to_value(ServerMsg::PeerJoined).unwrap(),
-            json!({"type": "peer-joined"})
+            serde_json::to_value(ServerMsg::PeerJoined { new_device: true }).unwrap(),
+            json!({"type": "peer-joined", "newDevice": true})
         );
     }
 }

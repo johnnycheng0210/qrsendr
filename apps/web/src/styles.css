@@ -13,7 +13,8 @@
   --accent-ink: #2258e6;
   --ok: #18a058;
   --ok-soft: #e9f8ef;
-  --warn: #c27c0e;
+  --warn: #b26b00;
+  --warn-soft: #fff4e0;
   --bad: #d93a3a;
   --bad-soft: #fdeeee;
   --radius: 22px;
@@ -40,6 +41,8 @@
     --accent-ink: #8fb0ff;
     --ok: #3ccf7f;
     --ok-soft: #12291c;
+    --warn: #f0a53a;
+    --warn-soft: #2e2210;
     --bad: #ff6b6b;
     --bad-soft: #2e1616;
   }
@@ -81,6 +84,7 @@ main { display: grid; gap: 14px; }
 .hero p, .hero h1 { text-wrap: balance; }
 .hero-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); margin-bottom: 8px; animation: pop 320ms var(--ease) both; }
 .card-error .hero-icon { background: var(--bad-soft); color: var(--bad); }
+.card-warn .hero-icon { background: var(--warn-soft); color: var(--warn); }
 .eyebrow { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 @keyframes pop { from { transform: scale(0.6); opacity: 0; } }
 
@@ -123,6 +127,9 @@ label.btn { text-align: center; }
 .link:active { transform: scale(0.96); }
 @media (hover: hover) { .link:hover { color: var(--text); } }
 .link-danger:hover { color: var(--bad); }
+.row.tight { gap: 8px; }
+.toggle { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; color: var(--muted); cursor: pointer; min-height: 32px; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; flex: none; }
 .row { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
 
 /* Secondary actions in the header (Disconnect): clearly a button, full-contrast text. */
@@ -199,6 +206,9 @@ details[open] code { display: block; margin-top: 8px; color: var(--text); }
 .check svg { stroke: var(--ok); }
 .check-mark { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw 380ms 120ms var(--ease) forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
+
+/* ---- add more while sending -------------------------------------------- */
+.add-more { display: grid; justify-items: center; gap: 10px; text-align: center; animation: enter 220ms var(--ease) both; }
 
 /* ---- drop zone (PC) ----------------------------------------------------- */
 .dropzone { position: fixed; inset: 12px; border: 2px dashed var(--accent); border-radius: 28px; background: color-mix(in srgb, var(--accent-soft) 80%, transparent); display: grid; place-items: center; font-weight: 600; color: var(--accent-ink); z-index: 10; animation: enter 160ms var(--ease) both; pointer-events: none; }

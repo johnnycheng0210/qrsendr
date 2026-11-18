@@ -53,7 +53,15 @@ export function SenderPage({ roomId }: { roomId: string }) {
 
   return (
     <Shell
-      status={paired && <ConnectionPill label="Connected to PC" path={snap.path} busy={snap.phase === "reconnecting"} />}
+      status={
+        paired && (
+          <ConnectionPill
+            label={snap.phase === "reconnecting" ? (snap.offline ? "Offline" : "Reconnecting…") : "Connected to PC"}
+            path={snap.phase === "reconnecting" ? null : snap.path}
+            busy={snap.phase === "reconnecting"}
+          />
+        )
+      }
       action={
         paired && (
           <button className="chip" data-testid="disconnect" aria-label="Disconnect from your PC" onClick={() => session.disconnect()}>
@@ -65,6 +73,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
       <input id={MEDIA_INPUT} className="visually-hidden" type="file" multiple accept="image/*,video/*" tabIndex={-1} aria-label="Choose photos and videos to send" data-testid="pick-media" onChange={(e) => pick(e.currentTarget)} />
       <input id={FILES_INPUT} className="visually-hidden" type="file" multiple tabIndex={-1} aria-label="Choose files to send" data-testid="pick-files" onChange={(e) => pick(e.currentTarget)} />
 
+      {snap.phase === "reconnecting" && <ReconnectCard key={snap.offline ? "offline" : "reconnecting"} snap={snap} session={session} />}
       {inc && <IncomingCard key={`${inc.manifest.transferId}-${inc.state}`} snap={snap} session={session} />}
       {out && (
         <OutgoingCard
@@ -82,6 +91,23 @@ export function SenderPage({ roomId }: { roomId: string }) {
           doneLabel="Send more"
         />
       )}
+      {out && !["complete", "failed", "rejected"].includes(out.state) && (
+        <div className="add-more" data-testid="add-more">
+          <span className="small muted">
+            {snap.queued.count > 0
+              ? `${plural(snap.queued.count, "more file")} queued (${formatBytes(snap.queued.bytes)}). ${snap.queued.count === 1 ? "It'll" : "They'll"} go next.`
+              : "Add more while this sends:"}
+          </span>
+          <div className="row">
+            <label htmlFor={MEDIA_INPUT} className="chip" role="button" onClick={() => (pickStarted.current = performance.now())}>
+              <PhotoIcon size={16} /> Photos & videos
+            </label>
+            <label htmlFor={FILES_INPUT} className="chip" role="button" onClick={() => (pickStarted.current = performance.now())}>
+              <FileIcon size={16} /> Files
+            </label>
+          </div>
+        </div>
+      )}
       {out && prepSeconds !== null && prepSeconds > 3 && (
         <p className="small muted center-text" data-testid="prep-time">
           Your iPhone took {Math.round(prepSeconds)} s to prepare these files before sending could start. That's iOS copying
@@ -89,7 +115,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
         </p>
       )}
       {!out && !inc && snap.phase === "connected" && <Picker key="picker" onPick={() => (pickStarted.current = performance.now())} />}
-      {!out && !inc && snap.phase !== "connected" && <StatusCard key={snap.phase} snap={snap} session={session} />}
+      {!out && !inc && snap.phase !== "connected" && snap.phase !== "reconnecting" && <StatusCard key={snap.phase} snap={snap} session={session} />}
     </Shell>
   );
 }
@@ -105,12 +131,7 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
         </Card>
       );
     case "reconnecting":
-      return (
-        <Card center tone="warn" testId="reconnecting">
-          <Spinner label="Reconnecting to your PC…" />
-          <p className="small muted">If PC Drop was closed on the PC, open it again there and scan the new code.</p>
-        </Card>
-      );
+      return null; // see ReconnectCard
     case "blocked":
       return (
         <Card center tone="error" testId="blocked">
@@ -131,6 +152,49 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
         </Card>
       );
   }
+}
+
+/** Seconds since this component mounted (remount it to restart the count). */
+function useSecondsSinceMount(): number {
+  const [start] = useState(() => Date.now());
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (now - start) / 1000;
+}
+
+/** Can't reach the PC (yet). Says why as soon as we know, and offers a way out. */
+function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: SenderSession }) {
+  const seconds = useSecondsSinceMount();
+  if (snap.offline) {
+    return (
+      <Card center tone="warn" testId="offline">
+        <Hero icon={<WifiOffIcon size={26} />} title="You're offline" sub="Turn Wi‑Fi back on. PC Drop reconnects by itself and picks up where it left off." />
+      </Card>
+    );
+  }
+  if (seconds < 15) {
+    return (
+      <Card center tone="warn" testId="reconnecting">
+        <Spinner label="Reconnecting to your PC…" />
+      </Card>
+    );
+  }
+  return (
+    <Card center tone="error" testId="unreachable">
+      <Hero
+        icon={<WifiOffIcon size={26} />}
+        title="Can't reach your PC"
+        sub="Check your phone is on the same Wi‑Fi as the PC, and that PC Drop is still open there. Still trying in the background."
+      />
+      <button className="btn btn-block" data-testid="reconnect-now" onClick={() => session.retryConnection()}>
+        Try again now
+      </button>
+      <p className="small muted">If the PC shows a QR code, scan it to connect again.</p>
+    </Card>
+  );
 }
 
 /**

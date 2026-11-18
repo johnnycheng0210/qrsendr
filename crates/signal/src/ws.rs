@@ -84,6 +84,16 @@ impl Conn {
                     None => self.reply(ServerMsg::error("peer-absent", "The other device is not connected.")),
                 }
             }
+            ClientMsg::Reopen => {
+                let Some((room_id, Role::Host)) = &self.membership else {
+                    return self.reply(ServerMsg::error("not-host", "Only the PC can show its code again."));
+                };
+                let result = self.state.registry().reopen(room_id, self.id, now);
+                match result {
+                    Ok(()) => self.reply(ServerMsg::Reopened),
+                    Err(err) => self.reply_err(err),
+                }
+            }
             _ if self.membership.is_some() => {
                 self.reply(ServerMsg::error(
                     "already-in-room",
@@ -104,11 +114,17 @@ impl Conn {
             ClientMsg::Join { room_id } => {
                 let result = self.state.registry().join(&room_id, self.id, self.tx.clone(), now);
                 match result {
-                    Ok((token, host)) => {
+                    Ok(joined) => {
                         self.membership = Some((room_id.clone(), Role::Guest));
-                        self.reply(ServerMsg::Joined { room_id, token });
-                        if let Some(host) = host {
-                            deliver(&host, ServerMsg::PeerJoined);
+                        if let Some(old) = joined.replaced {
+                            let _ = old.try_send(Outgoing::Close("another device joined"));
+                        }
+                        self.reply(ServerMsg::Joined {
+                            room_id,
+                            token: joined.token,
+                        });
+                        if let Some(host) = joined.host {
+                            deliver(&host, ServerMsg::PeerJoined { new_device: true });
                         }
                     }
                     Err(err) => self.reply_err(err),
@@ -130,7 +146,7 @@ impl Conn {
                             peer_present: r.peer.is_some(),
                         });
                         if let Some(peer) = r.peer {
-                            deliver(&peer, ServerMsg::PeerJoined);
+                            deliver(&peer, ServerMsg::PeerJoined { new_device: false });
                         }
                     }
                     Err(err) => self.reply_err(err),
