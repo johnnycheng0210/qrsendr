@@ -25,9 +25,9 @@ test.describe("PC → phone", () => {
     const sent = [files.create("presentation.pdf", 2 * MB + 5), files.create("holiday.mov", 30 * MB), files.create("empty.txt", 0)];
     await pair(pc, phone);
     await pc.getByTestId("pc-pick").setInputFiles(sent.map((f) => f.path));
-    await expect(pc.getByTestId("pc-send-awaiting-accept")).toContainText("Waiting for your iPhone");
+    await expect(pc.getByTestId("pc-send-awaiting-accept")).toContainText("Waiting for iPhone");
     const offer = phone.getByTestId("phone-incoming");
-    await expect(offer).toContainText("From your PC");
+    await expect(offer).toContainText("From PC");
     await expect(offer).toContainText("3 files");
     await phone.getByTestId("phone-accept").click();
     await expect(phone.getByTestId("phone-recv-complete")).toContainText("Received 3 files");
@@ -41,7 +41,7 @@ test.describe("PC → phone", () => {
     await pair(pc, phone);
     await pc.getByTestId("pc-pick").setInputFiles([f.path]);
     await phone.getByTestId("phone-decline").click();
-    await expect(pc.getByTestId("pc-send-rejected")).toContainText("Your iPhone declined");
+    await expect(pc.getByTestId("pc-send-rejected")).toContainText("iPhone declined");
   });
 
   test("dropping files onto the PC page sends them", async ({ pc, phone }) => {

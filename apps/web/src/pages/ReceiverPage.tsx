@@ -104,7 +104,7 @@ export function ReceiverPage() {
       dir = await chooseFolder();
       if (!dir) return;
     } else if (!(await ensureWritable(dir))) {
-      throw new Error(`PC Drop needs permission to save into “${dir.name}”. Allow it, choose another folder, or save to Downloads.`);
+      throw new Error(`No permission for “${dir.name}”. Allow it, or pick another folder.`);
     }
     session.accept({ kind: "folder", dir });
     if (always) session.setAutoAccept({ kind: "folder", dir });
@@ -117,7 +117,6 @@ export function ReceiverPage() {
   };
 
   const device = snap.peerDevice ?? "phone";
-  // Files picked or dropped while a transfer runs are queued, so sending is always possible.
   const canSend = snap.phase === "connected";
   const sendingNow = !!snap.outgoing && !["complete", "failed", "rejected"].includes(snap.outgoing.state);
   const dragging = useFileDrop(canSend, (files) => {
@@ -173,14 +172,14 @@ export function ReceiverPage() {
           input.value = "";
         }}
       />
-      {dragging && <div className="dropzone">Drop to send to your {device}</div>}
+      {dragging && <div className="dropzone">Drop to send</div>}
       {(snap.phase === "connecting" || snap.phase === "reconnecting") && (
         <LinkNotice key={snap.phase} snap={snap} session={session} device={device} />
       )}
       {snap.phase === "connected" && snap.rescan && snap.joinUrl && (
         <Card center testId="rescan">
           <QrCode value={snap.joinUrl} />
-          <Hero title="Scan to reconnect" sub={`For your ${device} if its page was closed, or another phone. Whichever connects takes over.`} />
+          <Hero title="Scan to reconnect" />
           <RescanLink url={snap.joinUrl} />
           <button className="btn btn-quiet btn-block" onClick={() => session.hideQr()}>
             Hide
@@ -198,18 +197,6 @@ export function ReceiverPage() {
           onDismiss={() => session.dismissSend()}
           testPrefix="pc-send"
         />
-      )}
-      {sendingNow && (
-        <div className="add-more">
-          <span className="small muted" data-testid="pc-queued">
-            {snap.queued.count > 0
-              ? `${plural(snap.queued.count, "more file")} queued (${formatBytes(snap.queued.bytes)}). ${snap.queued.count === 1 ? "It'll" : "They'll"} go next.`
-              : "Drop more files here, or"}
-          </span>
-          <label htmlFor={PC_PICK} className="chip" role="button">
-            <UploadIcon size={16} /> Add more files
-          </label>
-        </div>
       )}
       {snap.transfer ? (
         <TransferCard
@@ -239,7 +226,7 @@ function StartingCard() {
   }
   return (
     <Card center tone="error" testId="server-unreachable">
-      <Hero icon={<WifiOffIcon size={26} />} title="Can't reach PC Drop" sub="Check this PC's internet connection. Still trying…" />
+      <Hero icon={<WifiOffIcon size={26} />} title="Can't reach PC Drop" sub="Check your internet connection." />
       <button className="btn btn-block" onClick={() => location.reload()}>
         Reload
       </button>
@@ -266,19 +253,17 @@ function LinkNotice({ snap, session, device }: { snap: ReceiverSnapshot; session
   return (
     <Card center tone={snap.phase === "reconnecting" ? "warn" : undefined} testId={snap.phase}>
       {snap.phase === "connecting" ? (
-        <Spinner label={`Connecting to your ${device}…`} />
+        <Spinner label="Connecting…" />
       ) : (
-        <Spinner label={`Your ${device} disconnected. Waiting for it…`} />
+        <Spinner label={`${device === "phone" ? "Phone" : device} disconnected`} />
       )}
       {qr ? (
         <>
           <QrCode value={snap.joinUrl!} />
-          <p className="small muted">If its page was closed, scan this with it (or another phone) to reconnect.</p>
+          <p className="small muted">Scan to reconnect.</p>
           <RescanLink url={snap.joinUrl!} />
         </>
-      ) : (
-        snap.phase === "reconnecting" && <p className="small muted">If it locked or lost Wi‑Fi, it reconnects by itself and transfers continue.</p>
-      )}
+      ) : null}
       {snap.phase === "connecting" && (
         <button className="btn btn-quiet btn-block" data-testid="cancel-connecting" onClick={() => session.pairNewPhone()}>
           Cancel
@@ -304,7 +289,7 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
       return (
         <Card center testId="waiting">
           {snap.joinUrl && <QrCode value={snap.joinUrl} />}
-          <Hero title="Scan with your iPhone" sub="Point the Camera app at the code. Both devices need to be on the same Wi‑Fi." />
+          <Hero title="Scan with your phone" sub="Both on the same Wi‑Fi." />
           {snap.joinUrl && (
             <details>
               <summary>Can't scan?</summary>
@@ -313,7 +298,7 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
           )}
           {deviceName() !== "phone" && (
             <a className="link small" href="/" data-testid="use-as-sender">
-              Use this {deviceName()} to send instead
+              Use this {deviceName()} to send
             </a>
           )}
         </Card>
@@ -321,17 +306,17 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
     case "connected":
       return (
         <Card center testId="idle">
-          <Hero icon={<PhoneIcon size={26} />} title="Ready" sub={`Choose photos on your ${device} to send them here.`} />
+          <Hero icon={<PhoneIcon size={26} />} title="Ready" />
           <label htmlFor={PC_PICK} className="btn btn-secondary btn-block" role="button" data-testid="pc-send-button">
-            <UploadIcon size={18} /> Send files to your {device}
+            <UploadIcon size={18} /> Send files to {device}
           </label>
-          <p className="small muted">…or drop files anywhere on this page.</p>
+          <p className="small muted">or drop them here</p>
           {snap.path?.kind === "internet" && (
-            <p className="small muted">Your devices seem to be on different networks, so transfers may be slower.</p>
+            <p className="small muted">Different networks: transfers may be slower.</p>
           )}
           {snap.autoAccept && (
             <p className="small muted" data-testid="auto-accept-on">
-              Accepting automatically into {snap.autoAccept.kind === "folder" ? `“${snap.autoAccept.dir.name}”` : "Downloads"}.{" "}
+              Auto-accepting into {snap.autoAccept.kind === "folder" ? `“${snap.autoAccept.dir.name}”` : "Downloads"}.{" "}
               <button className="link" onClick={() => session.setAutoAccept(null)}>
                 Turn off
               </button>
@@ -361,8 +346,8 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
         <Card center tone="error" testId="blocked">
           <Hero
             icon={<WifiOffIcon size={26} />}
-            title="Your network is blocking the connection"
-            sub="Guest and office Wi‑Fi often stop devices from talking to each other. Use your home Wi‑Fi, or your phone's hotspot."
+            title="Network is blocking the connection"
+            sub="Guest Wi‑Fi often does this. Try home Wi‑Fi or a hotspot."
           />
           <button className="btn btn-block" onClick={() => session.retryConnection()}>
             Try again
@@ -418,7 +403,7 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
     return (
       <Card testId="incoming">
         <div className="hero">
-          <span className="eyebrow">From your {device}</span>
+          <span className="eyebrow">From {device}</span>
           <h1>
             {count} · {formatBytes(total)}
           </h1>
@@ -436,7 +421,7 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
         </div>
         <label className="toggle">
           <input type="checkbox" data-testid="always-accept" checked={always} onChange={(e) => setAlways(e.currentTarget.checked)} />
-          <span>Always accept from this {device} until it disconnects</span>
+          <span>Always accept from this {device}</span>
         </label>
         <div className="row small">
           {folder && (
@@ -456,7 +441,7 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
   if (receiving) {
     return (
       <Card testId="transfer-receiving">
-        <span className="eyebrow">Receiving from your {device}</span>
+        <span className="eyebrow">Receiving</span>
         <Progress progress={live} total={total} paused={snap.phase === "reconnecting"} />
         <FileList files={rows} limit={4} />
         <button className="btn btn-quiet btn-block" onClick={() => session.cancel()}>
@@ -469,10 +454,10 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
   if (t.state === "complete") {
     const where =
       t.target?.kind === "folder"
-        ? `In “${t.target.dir.name}”`
+        ? t.target.dir.name
         : t.target?.kind === "download" && t.target.archive
-          ? `In your Downloads, as “${t.target.archive}”`
-          : "In your Downloads";
+          ? `Downloads › ${t.target.archive}`
+          : "Downloads";
     return (
       <Card center testId="transfer-complete">
         <AnimatedCheck />
@@ -490,11 +475,11 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
   const kept = t.target?.kind === "download" && t.target.archive ? 0 : t.savedIds.length;
   return (
     <Card center tone="error" testId={`transfer-${t.state}`}>
-      <Hero icon={<AlertIcon size={26} />} title={t.state === "failed" ? "Transfer failed" : "Transfer stopped"} sub={t.detail} />
+      <Hero icon={<AlertIcon size={26} />} title={t.state === "failed" ? "Failed" : "Stopped"} sub={t.detail} />
       {kept > 0 && (
         <>
           <p className="small muted" data-testid="partial-saved">
-            {kept} of {t.manifest.files.length} files arrived completely and were saved.
+            {kept} of {t.manifest.files.length} saved
           </p>
           <FileList files={rows.filter((r) => r.status === "done")} limit={4} />
         </>

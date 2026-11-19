@@ -28,13 +28,13 @@ test.describe("pairing", () => {
     await expect(phone.getByText("Connected to PC")).toBeVisible();
     const other = await phoneBrowser.newPage();
     await other.goto(url);
-    await expect(other.getByTestId("ended")).toContainText("Another device already used this code");
+    await expect(other.getByTestId("ended")).toContainText("This code was already used");
     await other.close();
   });
 
   test("an unknown room shows a clear error", async ({ phone }) => {
     await phone.goto(`/r/${"0".repeat(32)}`);
-    await expect(phone.getByTestId("ended")).toContainText("expired or was never valid");
+    await expect(phone.getByTestId("ended")).toContainText("This code has expired");
   });
 
   test("a malformed link shows a clear error", async ({ phone }) => {
@@ -57,13 +57,13 @@ test.describe("transfer", () => {
     await expect(phone.getByTestId("send-awaiting-accept")).toBeVisible();
 
     const incoming = pc.getByTestId("incoming");
-    await expect(incoming).toContainText("From your iPhone");
+    await expect(incoming).toContainText("From iPhone");
     await expect(incoming).toContainText("5 files");
     await expect(incoming).toContainText("IMG_0001.HEIC");
     await pc.getByTestId("accept-folder").click();
 
     await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 5 files");
-    await expect(pc.getByTestId("transfer-complete")).toContainText("In “Received”");
+    await expect(pc.getByTestId("transfer-complete")).toContainText("Received");
     await expect(phone.getByTestId("send-complete")).toContainText("Sent 5 files");
     expectFolderMatches(await receivedFolder(pc), sent);
   });
@@ -93,7 +93,7 @@ test.describe("transfer", () => {
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([f.path]);
     await pc.getByTestId("decline").click();
-    await expect(phone.getByTestId("send-rejected")).toContainText("Your PC declined");
+    await expect(phone.getByTestId("send-rejected")).toContainText("PC declined");
     expect(await receivedFolder(pc)).toEqual({});
   });
 
@@ -119,7 +119,7 @@ test.describe("transfer", () => {
       await pc.getByTestId("accept-download").click();
       const done = pc.getByTestId("transfer-complete");
       await expect(done).toContainText("Saved 3 files");
-      await expect(done).toContainText(/In your Downloads, as “PC Drop .* \(3 files\)\.zip”/);
+      await expect(done).toContainText(/Downloads › PC Drop .* \(3 files\)\.zip/);
       await expect.poll(() => all.length).toBe(1); // exactly one download
       expect(all[0]!.suggestedFilename()).toMatch(/^PC Drop .*\(3 files\)\.zip$/);
       const zip = readZip(await all[0]!.path());
@@ -135,7 +135,7 @@ test.describe("transfer", () => {
       const download = pc.waitForEvent("download");
       await pc.getByTestId("accept-download").click();
       expect((await download).suggestedFilename()).toBe(f.name);
-      await expect(pc.getByTestId("transfer-complete")).toContainText("In your Downloads");
+      await expect(pc.getByTestId("transfer-complete")).toContainText("Downloads");
       expect(await sha256File(await (await download).path())).toBe(f.sha256);
     });
   }
@@ -284,7 +284,7 @@ test.describe("pairing lifecycle", () => {
     await pc.getByTestId("accept-folder").click();
     await expect(phone.getByTestId("send-sending")).toBeVisible();
     await pc.reload();
-    await expect(phone.getByTestId("send-rejected")).toContainText("send the files again", { timeout: 30_000 });
+    await expect(phone.getByTestId("send-rejected")).toContainText("Send again", { timeout: 30_000 });
     await expect(pc.getByText("Connected to iPhone")).toBeVisible();
     // One tap sends the same files again.
     await phone.getByTestId("send-retry").click();

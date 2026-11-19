@@ -46,7 +46,7 @@ export function OutgoingCard({ view: t, peer, progress, onCancel, onRetry, onDis
   if (t.state === "awaiting-accept") {
     return (
       <Card center testId={testId}>
-        <Spinner label={`Waiting for your ${peer} to accept ${count}…`} />
+        <Spinner label={`Waiting for ${peer} to accept…`} />
         <FileList files={rows} limit={3} />
         <button className="btn btn-quiet btn-block" data-testid={`${testPrefix}-cancel`} onClick={onCancel}>
           Cancel
@@ -56,16 +56,12 @@ export function OutgoingCard({ view: t, peer, progress, onCancel, onRetry, onDis
   }
 
   if (moving) {
-    const label = t.state === "interrupted" ? (stuck ? "Connection lost" : "Reconnecting…") : t.state === "finishing" ? "Finishing…" : `Sending to your ${peer}`;
+    const label = t.state === "interrupted" ? (stuck ? "Connection lost" : "Reconnecting…") : t.state === "finishing" ? "Finishing…" : "Sending";
     return (
       <Card testId={testId}>
         <span className="eyebrow">{label}</span>
         <Progress progress={live} total={t.totalBytes} paused={t.state === "interrupted"} />
-        {stuck ? (
-          <p className="small muted">Still trying. Check that both devices are on the same Wi‑Fi, or cancel and send again.</p>
-        ) : (
-          <p className="small muted">Keep this page open. If a device locks, the transfer resumes when it's back.</p>
-        )}
+        <p className="small muted">{stuck ? "Still trying. Same Wi‑Fi on both?" : "Keep this page open."}</p>
         <button className="btn btn-quiet btn-block" data-testid={`${testPrefix}-cancel`} onClick={onCancel}>
           Cancel
         </button>
@@ -89,7 +85,7 @@ export function OutgoingCard({ view: t, peer, progress, onCancel, onRetry, onDis
   const declined = t.detail?.startsWith("Declined") ?? false;
   return (
     <Card center tone="error" testId={testId}>
-      <Hero icon={<AlertIcon size={26} />} title={declined ? `Your ${peer} declined` : "Transfer stopped"} sub={declined ? undefined : t.detail} />
+      <Hero icon={<AlertIcon size={26} />} title={declined ? `${peer} declined` : "Stopped"} sub={declined ? undefined : t.detail} />
       <div className={`actions${declined ? " single" : ""}`}>
         {!declined && (
           <button className="btn" data-testid={`${testPrefix}-retry`} onClick={onRetry}>

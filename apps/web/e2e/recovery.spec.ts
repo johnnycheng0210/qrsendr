@@ -52,7 +52,7 @@ test.describe("losing the network", () => {
     await expect(phone.getByTestId("reconnecting")).toBeVisible({ timeout: 15_000 });
     const card = phone.getByTestId("unreachable");
     await expect(card).toContainText("Can't reach your PC", { timeout: 25_000 });
-    await expect(card).toContainText("Retrying automatically");
+    await expect(card).toContainText("Retrying");
   });
 
   test("the QR code can be shown on demand while connected", async ({ pc, phone, phoneBrowser }) => {
@@ -75,29 +75,27 @@ test.describe("losing the network", () => {
     await expect(phone.getByText("Connected to PC")).toBeVisible();
     const intruder = await phoneBrowser.newPage();
     await intruder.goto(url!);
-    await expect(intruder.getByTestId("ended")).toContainText("Another device already used this code");
+    await expect(intruder.getByTestId("ended")).toContainText("This code was already used");
     await intruder.close();
   });
 });
 
 test.describe("sending without waiting", () => {
-  test("files picked while sending are queued and auto-accepted", async ({ pc, phone, files }) => {
-    const first = files.create("IMG_0001.MOV", 60 * MB);
+  test("with 'Always accept', later batches go straight through", async ({ pc, phone, files }) => {
+    const first = files.create("IMG_0001.MOV", 20 * MB);
     const second = files.create("IMG_0002.MOV", 5 * MB);
     const third = files.create("IMG_0003.HEIC", 2 * MB);
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([first.path]);
     await pc.getByTestId("always-accept").check();
     await pc.getByTestId("accept-folder").click();
-    await expect(phone.getByTestId("send-sending")).toBeVisible();
+    await expect(phone.getByTestId("send-complete")).toBeVisible({ timeout: 60_000 });
+    await phone.getByTestId("send-dismiss").click();
 
-    // Pick more while the first is still going: they queue up behind it.
+    // No accept click on the PC this time.
     await phone.getByTestId("pick-files").setInputFiles([second.path, third.path]);
-    await expect(phone.getByTestId("add-more")).toContainText("2 more files queued");
-
-    // No second accept click on the PC: the queued batch goes straight through.
     await expect(phone.getByTestId("send-complete")).toContainText("Sent 2 files", { timeout: 60_000 });
-    await expectPcTransferComplete(pc);
+    await expect(pc.getByTestId("transfer-complete")).toContainText("Saved 2 files");
     const got = await receivedFolder(pc);
     expect(Object.keys(got).sort()).toEqual([first.name, second.name, third.name].sort());
     for (const f of [first, second, third]) expect(got[f.name]).toEqual({ size: f.size, sha256: f.sha256 });

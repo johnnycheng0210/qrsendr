@@ -40,7 +40,7 @@ test("a batch stopped part-way says which files were saved", async ({ pc, phone,
   await expect.poll(() => pcReceived(pc), { timeout: 30_000 }).toBeGreaterThan(20 * MB);
   await phone.getByTestId("send-cancel").click();
   const card = pc.getByTestId("transfer-rejected");
-  await expect(card.getByTestId("partial-saved")).toContainText("1 of 2 files arrived completely and were saved");
+  await expect(card.getByTestId("partial-saved")).toContainText("1 of 2 saved");
   expect(await receivedFolder(pc)).toEqual({ [small.name]: { size: small.size, sha256: small.sha256 } });
 });
 
@@ -85,7 +85,22 @@ test("declining folder access gives a clear way forward", async ({ pc, phone, fi
   });
   await phone.getByTestId("pick-files").setInputFiles([files.create("two.jpg", 1000).path]);
   await pc.getByTestId("accept-folder").click();
-  await expect(pc.getByTestId("incoming")).toContainText("needs permission to save into “Received”");
+  await expect(pc.getByTestId("incoming")).toContainText("No permission for “Received”");
   // Downloads still works.
   await expect(pc.getByTestId("accept-download")).toBeEnabled();
+});
+
+test("an interrupted save leaves no empty file behind for the retry to dodge", async ({ pc, phone, files }) => {
+  const big = files.create("clip.mov", 200 * MB);
+  await pair(pc, phone);
+  await phone.getByTestId("pick-files").setInputFiles([big.path]);
+  await pc.getByTestId("accept-folder").click();
+  await expect.poll(() => pcReceived(pc), { timeout: 30_000 }).toBeGreaterThan(10 * MB);
+  await pc.reload(); // the PC loses the transfer mid-file
+  await expect(phone.getByTestId("send-rejected")).toContainText("Send again", { timeout: 30_000 });
+  await phone.getByTestId("send-retry").click();
+  await pc.getByTestId("accept-folder").click();
+  await expectPcTransferComplete(pc, 60_000);
+  // Same name, not "clip (1).mov" next to an empty "clip.mov".
+  expect(await receivedFolder(pc)).toEqual({ [big.name]: { size: big.size, sha256: big.sha256 } });
 });

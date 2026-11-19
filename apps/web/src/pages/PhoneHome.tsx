@@ -7,10 +7,10 @@ export function PhoneHome() {
   return (
     <Shell>
       <Card center testId="phone-home">
-        <Hero icon={<PhoneIcon size={26} />} title="Connect to your PC" sub={`On your PC, open ${location.host} and scan the QR code it shows.`} />
+        <Hero icon={<PhoneIcon size={26} />} title="Connect to your PC" sub={`Open ${location.host} on your PC, then scan its code.`} />
         <ScanQrButton />
         <a className="link small" href="/?pc=1">
-          Use this device as the PC instead
+          Use this phone as the PC
         </a>
       </Card>
     </Shell>

@@ -112,7 +112,7 @@ export class SenderSession extends Store<SenderSnapshot> {
               break;
             case "signal":
               if (msg.data.kind === "bye") {
-                this.end("Disconnected by the PC. To send more, scan the QR code on your PC again.");
+                this.end("Disconnected by the PC");
                 break;
               }
               this.clearNudge();
@@ -194,7 +194,7 @@ export class SenderSession extends Store<SenderSnapshot> {
   /** Unpair from the PC on purpose. It goes back to showing a fresh QR code. */
   disconnect(): void {
     this.signaling?.send({ kind: "bye" });
-    this.end("Disconnected. To send more, scan the QR code on your PC again.");
+    this.end("Disconnected");
   }
 
   /** Try to reach the PC again right now (instead of waiting for the next automatic attempt). */
@@ -293,7 +293,7 @@ export class SenderSession extends Store<SenderSnapshot> {
     this.set({ path: null });
     if (state === "blocked") this.set({ phase: "blocked" });
     else if (state === "disconnected" && this.roomLost) {
-      this.end("Lost contact with your PC. Scan the QR code on your PC to connect again.");
+      this.end("Lost contact with your PC");
     } else if (state === "disconnected" && phase !== "ended" && phase !== "joining") {
       this.set({ phase: "reconnecting" });
       this.keepRetrying();

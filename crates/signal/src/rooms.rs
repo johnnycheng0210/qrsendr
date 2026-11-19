@@ -53,10 +53,10 @@ impl RoomError {
 
     pub fn message(self) -> &'static str {
         match self {
-            RoomError::NotFound => "This code has expired or was never valid. Scan a fresh QR code.",
-            RoomError::Taken => "Another device already used this code. Scan a fresh QR code.",
-            RoomError::Forbidden => "This pairing has ended. Scan the QR code on your PC to connect again.",
-            RoomError::Full => "The server is busy. Try again in a minute.",
+            RoomError::NotFound => "This code has expired.",
+            RoomError::Taken => "This code was already used.",
+            RoomError::Forbidden => "This pairing has ended.",
+            RoomError::Full => "Server busy. Try again soon.",
         }
     }
 }

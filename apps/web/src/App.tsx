@@ -20,8 +20,8 @@ export function App() {
     <div className="shell">
       <main>
         <section className="card card-error" data-testid="not-found">
-          <h2>That link isn't valid</h2>
-          <p className="muted">Scan the QR code shown by PC Drop on your PC again.</p>
+          <h2>Link not valid</h2>
+          <p className="muted">Scan the code on your PC again.</p>
           <a className="btn btn-block" href="/" data-testid="go-start">
             Go to the start page
           </a>
@@ -37,15 +37,10 @@ function Unsupported() {
     <div className="shell">
       <main>
         <section className="card card-error" data-testid="unsupported">
-          <h2>This browser can't connect directly to other devices</h2>
-          <p className="muted">
-            Open this page in Safari on iPhone, or in Chrome or Edge on the PC. If you opened it from another app, use
-            “Open in Safari”.
-          </p>
+          <h2>This browser can't connect</h2>
+          <p className="muted">Use Safari on iPhone, or Chrome or Edge on PC.</p>
           {!window.isSecureContext && (
-            <p className="muted small">
-              This page was opened over plain HTTP, which some browsers restrict. Serving PC Drop over HTTPS fixes that.
-            </p>
+            <p className="muted small">Needs HTTPS.</p>
           )}
         </section>
       </main>

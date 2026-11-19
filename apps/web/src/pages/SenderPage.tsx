@@ -105,32 +105,12 @@ export function SenderPage({ roomId }: { roomId: string }) {
           doneLabel="Send more"
         />
       )}
-      {out && !["complete", "failed", "rejected"].includes(out.state) && (
-        <div className="add-more" data-testid="add-more">
-          <span className="small muted">
-            {snap.queued.count > 0
-              ? `${plural(snap.queued.count, "more file")} queued (${formatBytes(snap.queued.bytes)}). ${snap.queued.count === 1 ? "It'll" : "They'll"} go next.`
-              : "Add more while this sends:"}
-          </span>
-          <div className="row">
-            <label htmlFor={MEDIA_INPUT} className="chip" role="button" onClick={() => (pickStarted.current = performance.now())}>
-              <PhotoIcon size={16} /> Photos & videos
-            </label>
-            <label htmlFor={FILES_INPUT} className="chip" role="button" onClick={() => (pickStarted.current = performance.now())}>
-              <FileIcon size={16} /> Files
-            </label>
-          </div>
-        </div>
-      )}
       {out && prepSeconds !== null && prepSeconds > 3 && (
         <details className="small muted center-text" data-testid="prep-time">
-          <summary>Your iPhone took {Math.round(prepSeconds)} s to prepare these. Why?</summary>
+          <summary>iPhone took {Math.round(prepSeconds)} s to prepare this</summary>
           <p>
-            Safari always asks Photos for a “most compatible” copy, so HEVC videos are converted to H.264 (and HEIC
-            photos to JPEG) before PC Drop gets them, plus a download first if they're stored in iCloud. To skip it: set
-            Settings › Camera › Formats to <strong>Most Compatible</strong> (new videos need no conversion), and Settings ›
-            Photos to <strong>Download and Keep Originals</strong>. For an existing video, save it to Files first and send
-            it with “Files”: that sends the original, unconverted.
+            iPhone converts videos first. To skip that: Settings › Camera › Formats › <strong>Most Compatible</strong>, or send
+            from Files.
           </p>
         </details>
       )}
@@ -147,7 +127,7 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
     case "connected":
       return (
         <Card center testId="connecting">
-          <Spinner label="Connecting to your PC…" />
+          <Spinner label="Connecting…" />
         </Card>
       );
     case "reconnecting":
@@ -157,8 +137,8 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
         <Card center tone="error" testId="blocked">
           <Hero
             icon={<WifiOffIcon size={26} />}
-            title="Your network is blocking the connection"
-            sub="Make sure your phone and PC are on the same Wi‑Fi, not a guest network."
+            title="Network is blocking the connection"
+            sub="Use the same Wi‑Fi on both, not a guest network."
           />
           <button className="btn btn-block" onClick={() => session.retryConnection()}>
             Try again
@@ -168,7 +148,7 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
     case "ended":
       return (
         <Card center tone="error" testId="ended">
-          <Hero icon={<AlertIcon size={26} />} title={snap.error ?? "This link no longer works."} sub="Open PC Drop on your PC and scan its QR code." />
+          <Hero icon={<AlertIcon size={26} />} title={snap.error ?? "This link no longer works."} />
           <ScanQrButton />
         </Card>
       );
@@ -188,7 +168,7 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
   if (snap.offline) {
     return (
       <Card center tone="warn" testId="offline">
-        <Hero icon={<WifiOffIcon size={26} />} title="You're offline" sub="Turn Wi‑Fi back on. PC Drop reconnects by itself and picks up where it left off." />
+        <Hero icon={<WifiOffIcon size={26} />} title="You're offline" sub="Reconnects when Wi‑Fi is back." />
         {stop}
       </Card>
     );
@@ -196,12 +176,12 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
   if (seconds < 15) {
     return snap.phase !== "reconnecting" ? (
       <Card center testId="connecting">
-        <Spinner label="Connecting to your PC…" />
+        <Spinner label="Connecting…" />
         {stop}
       </Card>
     ) : (
       <Card center tone="warn" testId="reconnecting">
-        <Spinner label="Reconnecting to your PC…" />
+        <Spinner label="Reconnecting…" />
         {stop}
       </Card>
     );
@@ -211,11 +191,10 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
       <Hero
         icon={<WifiOffIcon size={26} />}
         title="Can't reach your PC"
-        sub="Check your phone is on the same Wi‑Fi as the PC, and that PC Drop is still open there."
+        sub="Same Wi‑Fi? Is PC Drop still open?"
       />
-      <Spinner label="Retrying automatically…" />
-      <p className="small muted">If your PC shows a QR code, scan it to connect again.</p>
-      <ScanQrButton label="Scan the QR code" primary={false} />
+      <Spinner label="Retrying…" />
+      <ScanQrButton primary={false} />
       {stop}
     </Card>
   );
@@ -228,7 +207,7 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
 function Picker({ onPick }: { onPick(): void }) {
   return (
     <Card center testId="picker">
-      <Hero title="Send to your PC" sub="Original quality, straight over your Wi‑Fi." />
+      <Hero title="Send to PC" />
       <div className="actions single">
         <label htmlFor={MEDIA_INPUT} className="btn btn-big" role="button" onClick={onPick}>
           <PhotoIcon size={20} /> Photos & videos
@@ -237,7 +216,6 @@ function Picker({ onPick }: { onPick(): void }) {
           <FileIcon size={20} /> Files
         </label>
       </div>
-      <p className="small muted">Files sent from your PC will appear here.</p>
     </Card>
   );
 }
@@ -263,7 +241,7 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
     return (
       <Card testId="phone-incoming">
         <div className="hero">
-          <span className="eyebrow">From your PC</span>
+          <span className="eyebrow">From PC</span>
           <h1>
             {count} · {formatBytes(total)}
           </h1>
@@ -284,7 +262,7 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
   if (receiving) {
     return (
       <Card testId="phone-recv-receiving">
-        <span className="eyebrow">Receiving from your PC</span>
+        <span className="eyebrow">Receiving</span>
         <Progress progress={live} total={total} paused={snap.phase === "reconnecting"} />
         <FileList files={rows} limit={4} />
         <button className="btn btn-quiet btn-block" onClick={() => session.cancelIncoming()}>
@@ -312,7 +290,7 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
     return (
       <Card center testId="phone-recv-complete">
         <AnimatedCheck />
-        <Hero title={`Received ${count}`} sub={share ? "Pick “Save Images” or “Save to Files” in the share sheet." : "Download them to keep them."} />
+        <Hero title={`Received ${count}`} />
         <div className="actions single">
           <button className="btn btn-big" data-testid="phone-save" disabled={saving} onClick={() => void save()}>
             {share ? <UploadIcon size={20} /> : <DownloadIcon size={20} />} {share ? "Save to Photos or Files" : "Download"}
@@ -328,7 +306,7 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
 
   return (
     <Card center tone="error" testId={`phone-recv-${t.state}`}>
-      <Hero icon={<AlertIcon size={26} />} title="Transfer stopped" sub={t.detail} />
+      <Hero icon={<AlertIcon size={26} />} title="Stopped" sub={t.detail} />
       <button className="btn btn-block" onClick={() => session.dismissIncoming()}>
         OK
       </button>

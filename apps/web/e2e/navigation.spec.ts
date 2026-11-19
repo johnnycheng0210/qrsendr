@@ -7,12 +7,13 @@ import { expect, openReceiver, pair, test } from "./fixtures.ts";
 
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 
-/** One Y4M video frame showing `text` as a QR code (Chromium's fake camera plays it in a loop). */
-function qrVideo(text: string, path: string): void {
+/**
+ * One Y4M video frame showing `text` as a QR code `qrPx` wide, centred in a W×H frame
+ * (Chromium's fake camera plays it in a loop).
+ */
+function qrVideo(text: string, path: string, W = 640, H = 480, qrPx = 400): void {
   const qr = QRCode.create(text, { errorCorrectionLevel: "M" });
-  const W = 640;
-  const H = 480;
-  const scale = Math.floor(400 / (qr.modules.size + 8));
+  const scale = Math.max(1, Math.floor(qrPx / (qr.modules.size + 8)));
   const size = (qr.modules.size + 8) * scale;
   const x0 = Math.floor((W - size) / 2);
   const y0 = Math.floor((H - size) / 2);
@@ -96,7 +97,7 @@ test.describe("ways out: every screen has exactly one", () => {
 
   test("mode switch works both ways on a phone", async ({ phone }) => {
     await phone.goto("/");
-    await phone.getByText("Use this device as the PC instead").click();
+    await phone.getByText("Use this phone as the PC").click();
     await expect(phone.getByTestId("waiting")).toBeVisible();
     await phone.getByTestId("use-as-sender").click();
     await expect(phone.getByTestId("phone-home")).toBeVisible();
@@ -110,31 +111,36 @@ test.describe("phone start page and scanner", () => {
     await expect(phone.getByTestId("scan-qr")).toBeVisible();
   });
 
-  test("scanning the PC's code with the in-page scanner pairs the phone", async ({ pc, baseURL, files, senderBrowser }) => {
-    test.skip(senderBrowser !== "chromium", "fake camera input is a Chromium feature");
-    const url = await openReceiver(pc);
-    const video = join(files.dir, "qr.y4m");
-    qrVideo(url, video);
-    const browser = await chromium.launch({
-      args: [
-        "--disable-features=WebRtcHideLocalIpsWithMdns",
-        "--use-fake-device-for-media-stream",
-        "--use-fake-ui-for-media-stream",
-        `--use-file-for-fake-video-capture=${video}`,
-      ],
+  for (const [label, W, H, qrPx] of [
+    ["close up", 640, 480, 400],
+    ["from further away (small in a 720p frame)", 1280, 720, 200],
+  ] as const) {
+    test(`scanning the PC's code with the in-page scanner pairs the phone: ${label}`, async ({ pc, baseURL, files, senderBrowser }) => {
+      test.skip(senderBrowser !== "chromium", "fake camera input is a Chromium feature");
+      const url = await openReceiver(pc);
+      const video = join(files.dir, "qr.y4m");
+      qrVideo(url, video, W, H, qrPx);
+      const browser = await chromium.launch({
+        args: [
+          "--disable-features=WebRtcHideLocalIpsWithMdns",
+          "--use-fake-device-for-media-stream",
+          "--use-fake-ui-for-media-stream",
+          `--use-file-for-fake-video-capture=${video}`,
+        ],
+      });
+      try {
+        const context = await browser.newContext({ baseURL, userAgent: IPHONE_UA, viewport: { width: 390, height: 844 } });
+        await context.grantPermissions(["camera"]);
+        const phone = await context.newPage();
+        await phone.goto("/");
+        await phone.getByTestId("scan-qr").click();
+        await expect(phone.getByTestId("scanner")).toBeVisible();
+        await expect(phone.getByText("Connected to PC")).toBeVisible({ timeout: 20_000 });
+        expect(phone.url()).toBe(url);
+        await expect(pc.getByText("Connected to iPhone")).toBeVisible();
+      } finally {
+        await browser.close();
+      }
     });
-    try {
-      const context = await browser.newContext({ baseURL, userAgent: IPHONE_UA, viewport: { width: 390, height: 844 } });
-      await context.grantPermissions(["camera"]);
-      const phone = await context.newPage();
-      await phone.goto("/");
-      await phone.getByTestId("scan-qr").click();
-      await expect(phone.getByTestId("scanner")).toBeVisible();
-      await expect(phone.getByText("Connected to PC")).toBeVisible({ timeout: 20_000 });
-      expect(phone.url()).toBe(url);
-      await expect(pc.getByText("Connected to iPhone")).toBeVisible();
-    } finally {
-      await browser.close();
-    }
-  });
+  }
 });

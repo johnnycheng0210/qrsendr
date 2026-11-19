@@ -207,15 +207,22 @@ details[open] code { display: block; margin-top: 8px; color: var(--text); }
 .check-mark { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw 380ms 120ms var(--ease) forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
-/* ---- add more while sending -------------------------------------------- */
-.add-more { display: grid; justify-items: center; gap: 10px; text-align: center; animation: enter 220ms var(--ease) both; }
-
 /* ---- in-page QR scanner ------------------------------------------------ */
-.scanner { position: fixed; inset: 0; z-index: 20; background: #000; display: grid; animation: enter 180ms var(--ease) both; }
-.scanner video { width: 100%; height: 100%; object-fit: cover; }
-.scanner-frame { position: absolute; top: 50%; left: 50%; width: min(70vw, 300px); aspect-ratio: 1; transform: translate(-50%, -55%); border-radius: 24px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.45); outline: 3px solid rgb(255 255 255 / 0.9); }
-.scanner-bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 16px max(20px, env(safe-area-inset-bottom)); display: grid; gap: 12px; justify-items: center; text-align: center; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / 0.7) 30%); }
-.scanner-bar p { margin: 0; font-weight: 500; }
+.scanner { position: fixed; inset: 0; z-index: 20; background: #000; animation: enter 180ms var(--ease) both; }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scanner-guide { --g: min(70vw, 60vh, 320px); position: absolute; left: 50%; top: 50%; width: var(--g); height: var(--g); transform: translate(-50%, -50%); }
+.scanner-guide span { position: absolute; width: 44px; height: 44px; border: 4px solid #fff; filter: drop-shadow(0 0 6px rgb(0 0 0 / 0.4)); }
+.scanner-guide span:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 18px; }
+.scanner-guide span:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 18px; }
+.scanner-guide span:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 18px; }
+.scanner-guide span:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 18px; }
+.scanner-close, .scanner-zoom { appearance: none; border: 0; cursor: pointer; color: #fff; background: rgb(0 0 0 / 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: transform var(--fast) var(--ease); }
+.scanner-close:active, .scanner-zoom:active { transform: scale(0.92); }
+.scanner-close:focus-visible, .scanner-zoom:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.scanner-close { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
+.scanner-bottom { position: absolute; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 12px; padding: 0 16px; }
+.scanner-zoom { width: 44px; height: 44px; border-radius: 50%; font: inherit; font-weight: 650; font-size: 0.9rem; }
+.scanner-status { margin: 0; padding: 10px 16px; border-radius: 999px; color: #fff; background: rgb(0 0 0 / 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 0.95rem; text-align: center; }
 
 /* ---- drop zone (PC) ----------------------------------------------------- */
 .dropzone { position: fixed; inset: 12px; border: 2px dashed var(--accent); border-radius: 28px; background: color-mix(in srgb, var(--accent-soft) 80%, transparent); display: grid; place-items: center; font-weight: 600; color: var(--accent-ink); z-index: 10; animation: enter 160ms var(--ease) both; pointer-events: none; }

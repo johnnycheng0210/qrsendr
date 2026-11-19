@@ -37,10 +37,16 @@ export async function ensureWritable(dir: FileSystemDirectoryHandle): Promise<bo
   return (await dir.requestPermission?.(mode)) === "granted";
 }
 
+/**
+ * Is `name` taken by something worth keeping? An existing *empty* file isn't: it's
+ * typically what an interrupted earlier attempt left behind (the browser creates the
+ * file as soon as writing starts), so the retry reuses that name instead of saving
+ * "photo (1).jpg" next to an empty "photo.jpg".
+ */
 async function exists(dir: FileSystemDirectoryHandle, name: string): Promise<boolean> {
   try {
-    await dir.getFileHandle(name);
-    return true;
+    const handle = await dir.getFileHandle(name);
+    return (await handle.getFile()).size > 0;
   } catch (err) {
     if (err instanceof DOMException && err.name === "NotFoundError") return false;
     if (err instanceof DOMException && err.name === "TypeMismatchError") return true; // a folder of that name

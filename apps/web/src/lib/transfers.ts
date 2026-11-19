@@ -120,7 +120,7 @@ export class TransferHub {
       this.resumeTimer = setTimeout(() => {
         this.resumeTimer = null;
         if (sender === this.outgoing && sender.state === "interrupted") {
-          sender.cancel("The other device was restarted, so this transfer stopped. Please send the files again.");
+          sender.cancel("The other device restarted. Send again.");
         }
       }, 5000);
     }
