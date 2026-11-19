@@ -1,5 +1,6 @@
 //! One WebSocket connection: parse client messages, update the registry, relay signals.
 
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -60,6 +61,7 @@ impl RateLimiter {
 }
 
 struct Conn {
+    ip: IpAddr,
     id: ConnId,
     tx: PeerTx,
     membership: Option<(String, Role)>,
@@ -101,6 +103,12 @@ impl Conn {
                 ));
             }
             ClientMsg::Create => {
+                if !self.state.limits().allow_create(self.ip, now) {
+                    return self.reply(ServerMsg::error(
+                        "rate-limited",
+                        "Too many codes from this network. Try again in a minute.",
+                    ));
+                }
                 let result = self.state.registry().create(self.id, self.tx.clone(), now);
                 match result {
                     Ok((room_id, token)) => {
@@ -144,6 +152,7 @@ impl Conn {
                         self.reply(ServerMsg::Reconnected {
                             role: r.role,
                             peer_present: r.peer.is_some(),
+                            paired: r.paired,
                         });
                         if let Some(peer) = r.peer {
                             deliver(&peer, ServerMsg::PeerJoined { new_device: false });
@@ -177,10 +186,11 @@ fn deliver(tx: &PeerTx, msg: ServerMsg) {
     }
 }
 
-pub async fn serve(socket: WebSocket, state: AppState) {
+pub async fn serve(socket: WebSocket, state: AppState, ip: IpAddr) {
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = mpsc::channel::<Outgoing>(OUTBOX_CAPACITY);
     let mut conn = Conn {
+        ip,
         id: NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed),
         tx,
         membership: None,

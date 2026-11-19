@@ -10,6 +10,9 @@ describe("route", () => {
     expect(route(`/r/${id}`)).toEqual({ page: "sender", roomId: id.toLowerCase() });
     expect(route(`/r/${id}/`)).toEqual({ page: "sender", roomId: id.toLowerCase() });
   });
+  it("maps /privacy", () => {
+    expect(route("/privacy")).toEqual({ page: "privacy" });
+  });
   it("maps /lab to the picker lab", () => {
     expect(route("/lab")).toEqual({ page: "lab" });
   });

@@ -6,8 +6,10 @@ import { formatBytes, plural } from "../lib/format.ts";
 import { useLiveProgress, useSecondsSinceMount, useStore, useWakeLock } from "../lib/hooks.ts";
 import { canShareFiles, downloadFiles, shareFiles } from "../lib/save/stage.ts";
 import { withMediaNames } from "../lib/naming.ts";
+import { isApple } from "../lib/persist.ts";
 import { SenderSession, type SenderSnapshot } from "../lib/sender-session.ts";
 import { ScanQrButton } from "../components/QrScanner.tsx";
+import { PrivacyNote } from "../components/PrivacyNote.tsx";
 
 const MEDIA_INPUT = "pcdrop-pick-media";
 const FILES_INPUT = "pcdrop-pick-files";
@@ -22,7 +24,8 @@ export function SenderPage({ roomId }: { roomId: string }) {
 
   useEffect(() => {
     void session.start();
-    (window as unknown as { __pcdrop?: unknown }).__pcdrop = session;
+    // Test hook (drives drops/progress in e2e); not part of production builds.
+    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __pcdrop?: unknown }).__pcdrop = session;
     const warn = (e: BeforeUnloadEvent) => {
       const s = session.getSnapshot();
       if (s.transfer?.state === "sending" || s.incoming?.state === "receiving" || (s.received.length > 0 && s.incoming?.state === "complete")) {
@@ -105,7 +108,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
           doneLabel="Send more"
         />
       )}
-      {out && prepSeconds !== null && prepSeconds > 3 && (
+      {out && prepSeconds !== null && prepSeconds > 3 && isApple() && (
         <details className="small muted center-text" data-testid="prep-time">
           <summary>iPhone took {Math.round(prepSeconds)} s to prepare this</summary>
           <p>
@@ -216,6 +219,7 @@ function Picker({ onPick }: { onPick(): void }) {
           <FileIcon size={20} /> Files
         </label>
       </div>
+      <PrivacyNote />
     </Card>
   );
 }
@@ -290,7 +294,7 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
     return (
       <Card center testId="phone-recv-complete">
         <AnimatedCheck />
-        <Hero title={`Received ${count}`} />
+        <Hero title={`Received ${count}`} sub={files.length > t.manifest.files.length ? `${files.length} files ready to save` : undefined} />
         <div className="actions single">
           <button className="btn btn-big" data-testid="phone-save" disabled={saving} onClick={() => void save()}>
             {share ? <UploadIcon size={20} /> : <DownloadIcon size={20} />} {share ? "Save to Photos or Files" : "Download"}

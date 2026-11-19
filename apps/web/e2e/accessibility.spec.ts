@@ -27,6 +27,15 @@ for (const scheme of ["light", "dark"] as const) {
     await pc.waitForTimeout(400);
     expect(await violations(pc), "PC: incoming").toEqual([]);
 
+    const extra = await phone.context().newPage();
+    await extra.emulateMedia({ colorScheme: scheme });
+    for (const path of ["/privacy", "/"]) {
+      await extra.goto(path);
+      await extra.waitForTimeout(400);
+      expect(await violations(extra), `page ${path}`).toEqual([]);
+    }
+    await extra.close();
+
     // The Disconnect control is a real, named button.
     await expect(pc.getByRole("button", { name: /Disconnect from your iPhone/ })).toBeVisible();
     await expect(phone.getByRole("button", { name: "Disconnect from your PC" })).toBeVisible();

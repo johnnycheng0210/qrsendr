@@ -68,6 +68,13 @@ export function fileSource(id: number, file: File): FileSource {
 
 const FINISHED = new Set(["complete", "failed", "rejected"]);
 
+/**
+ * Files per transfer. The file list (manifest) is one data-channel message, and some
+ * browsers cap messages at 64 KiB; ~250 entries stay well under that. Bigger selections
+ * go out as consecutive transfers.
+ */
+export const MAX_FILES_PER_TRANSFER = 250;
+
 export interface TransferHubOptions {
   onChange(views: TransferViews): void;
   /** Largest message the remote accepts, if known (to size chunks). */
@@ -147,7 +154,13 @@ export class TransferHub {
     this.start(files);
   }
 
-  private start(files: File[]): void {
+  private start(all: File[]): void {
+    // Very large selections: send the first part now, the rest right after it completes.
+    const files = all.slice(0, MAX_FILES_PER_TRANSFER);
+    if (all.length > files.length) {
+      this.queue = [...all.slice(MAX_FILES_PER_TRANSFER), ...this.queue];
+      this.updateQueue();
+    }
     this.lastFiles = files;
     const sources = files.map((file, i) => fileSource(i, file));
     const max = this.options.maxMessageSize();

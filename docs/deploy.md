@@ -1,0 +1,74 @@
+# Deploying PC Drop
+
+PC Drop is one small server, the signaling server plus the built web app, in one container. File bytes never pass through it, so it needs very little CPU, memory and bandwidth. A single instance comfortably handles thousands of simultaneous pairings.
+
+## Requirements
+
+- **HTTPS.** Required for the in-page QR scanner, folder saving, streamed downloads and the phone's wake lock. Terminate TLS at your platform's proxy or load balancer.
+- **WebSockets** to `/ws`. Most platforms pass these through by default. Allow long-lived connections (an idle timeout of at least 60 s).
+- **One instance**, or sticky routing. Rooms live in memory, so both devices of a pairing must reach the same instance.
+
+## Build
+
+```bash
+docker build -t pcdrop .
+docker run -p 8080:8080 pcdrop    # http://localhost:8080
+```
+
+The image is about 6 MB: a 3.7 MB static binary and the 0.5 MB web app on `distroless/static`, running as non-root.
+
+## Configure (environment)
+
+| Variable | Production value | Why |
+| --- | --- | --- |
+| `PCDROP_ALLOWED_ORIGINS` | `https://your.domain` | Only your site may use the signaling server |
+| `PCDROP_TRUST_PROXY` | `1` | Per-IP limits use the real client address from `X-Forwarded-For` |
+| `PCDROP_HSTS` | `1` | Browsers stick to HTTPS |
+| `PCDROP_ICE_SERVERS` | default, or your own STUN | Helps devices find a direct route |
+| `PCDROP_MAX_CONNECTIONS_PER_IP` | `32` (default) | Abuse limit |
+| `PCDROP_ROOMS_PER_IP_PER_MINUTE` | `30` (default) | Abuse limit |
+| `PCDROP_ADDR` | `0.0.0.0:8080` (image default) | Listen address |
+
+Set `PCDROP_TRUST_PROXY=1` only behind a proxy that overwrites `X-Forwarded-For`; otherwise clients could spoof their address.
+
+## Example: Fly.io
+
+```toml
+# fly.toml
+app = "pcdrop"
+primary_region = "syd"
+
+[build]
+
+[env]
+  PCDROP_ALLOWED_ORIGINS = "https://pcdrop.fly.dev"
+  PCDROP_TRUST_PROXY = "1"
+  PCDROP_HSTS = "1"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"   # rooms are in memory; keep one machine running
+  min_machines_running = 1
+  [[http_service.checks]]
+    path = "/healthz"
+    interval = "15s"
+    timeout = "2s"
+```
+
+`fly launch --no-deploy`, then `fly deploy`. Use a custom domain with `fly certs add`.
+
+## Privacy in operation
+
+The privacy page promises the server never logs pairing codes or addresses, and the server doesn't. Keep it that way at the platform level too: don't enable request or access logging for `/ws` or `/r/*` paths, or keep it short-lived.
+
+## What's served
+
+- `/` and `/r/<code>`: the app. Pairing links get `X-Robots-Tag: noindex`.
+- `/ws`: signaling. `/api/config`: ICE servers for the browser. `/healthz`: health check.
+- Security headers on every response: strict CSP, `Permissions-Policy` (camera for our own pages only), `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `nosniff`, optional HSTS.
+- Caching: hashed `/assets/*` immutable for a year; everything else `no-cache`. Responses are gzip/brotli compressed.
+
+## Not included (by design, ask first)
+
+- **TURN relay.** Without one, networks that block device-to-device traffic (some guest, office or cellular networks) can't connect. The app says so clearly. A TURN server would relay encrypted file data through a server, so it's a product decision.

@@ -1,6 +1,8 @@
 # PC Drop
 
-Send photos and files from an iPhone to a Windows PC by scanning one QR code. No cable, no account, nothing to install on the phone.
+Send photos and files between a phone (iPhone or Android) and a PC by scanning one QR code. No cable, no account, nothing to install.
+
+**Private by design:** files go directly from one device to the other over your network, encrypted in transit. They never pass through or get stored on the server, which only introduces the two devices. See [/privacy](apps/web/src/pages/PrivacyPage.tsx).
 
 The PC opens the site and shows a QR code. The iPhone scans it and opens the page in Safari, and the two browsers connect **directly over your Wi-Fi** (WebRTC). File bytes never pass through the server: it only introduces the two devices.
 
@@ -114,10 +116,10 @@ linker = "tools/zigcc"
 linker = "tools/zigcc-windows"
 ```
 
-## Deploying (M5, not done yet)
+## Deploying
 
-The server is one static binary. Behind a TLS-terminating proxy (Caddy, nginx, a PaaS), serve it with `PCDROP_STATIC_DIR` pointing at the built site. HTTPS matters in production: folder saving, service workers and wake lock all need a secure context (localhost counts as one).
+`docker build -t pcdrop .` builds a ~6 MB image (3.7 MB static binary + 0.5 MB web app on distroless, non-root). It needs HTTPS in front. See [docs/deploy.md](docs/deploy.md) for configuration, a Fly.io example, and the security headers and abuse limits it ships with.
 
 ## Status
 
-M1–M4 are implemented and tested in browsers. The M0 questions that need a real iPhone and a Windows PC on home Wi-Fi are listed in [docs/spikes.md](docs/spikes.md). M5 (public deploy) has not started.
+M1–M4 plus phone⇄PC both ways are implemented and tested in Chromium, WebKit (iPhone stand-in), Firefox and an Android-Chrome profile. The state machines and every edge case are written down in [docs/state-machines.md](docs/state-machines.md). M5 is ready to deploy ([docs/deploy.md](docs/deploy.md)) but not deployed: that needs a hosting account and domain.

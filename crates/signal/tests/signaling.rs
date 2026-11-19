@@ -15,7 +15,14 @@ async fn start(config: Config) -> (String, AppState) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = router(state.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
     (format!("127.0.0.1:{}", addr.port()), state)
 }
 
@@ -111,7 +118,7 @@ async fn guest_disconnect_notifies_host_and_guest_can_reconnect() {
     .await;
     assert_eq!(
         recv(&mut guest).await,
-        json!({"type": "reconnected", "role": "guest", "peerPresent": true})
+        json!({"type": "reconnected", "role": "guest", "peerPresent": true, "paired": true})
     );
     assert_eq!(recv(&mut host).await["type"], "peer-joined");
 
@@ -163,7 +170,7 @@ async fn host_can_reconnect_and_wrong_token_is_refused() {
     .await;
     assert_eq!(
         recv(&mut host).await,
-        json!({"type": "reconnected", "role": "host", "peerPresent": true})
+        json!({"type": "reconnected", "role": "host", "peerPresent": true, "paired": true})
     );
     assert_eq!(recv(&mut guest).await["type"], "peer-joined");
 }
@@ -316,4 +323,80 @@ async fn only_the_host_may_reopen() {
     let (_host, mut guest, ..) = pair(&addr).await;
     send(&mut guest, json!({"type": "reopen"})).await;
     assert_eq!(recv(&mut guest).await["code"], "not-host");
+}
+
+#[tokio::test]
+async fn sends_security_and_cache_headers() {
+    let dir = std::env::temp_dir().join(format!("pcdrop-headers-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::write(dir.join("index.html"), "<!doctype html>INDEX").unwrap();
+    std::fs::write(dir.join("assets/app-abc123.js"), "x").unwrap();
+    let (addr, _) = start(Config {
+        static_dir: Some(dir.clone()),
+        hsts: true,
+        ..Config::default()
+    })
+    .await;
+    let page = http_get(&addr, "/").await.to_lowercase();
+    assert!(page.contains("content-security-policy: default-src 'self'"), "{page}");
+    assert!(page.contains("frame-ancestors 'none'"));
+    assert!(page.contains("permissions-policy: camera=(self)"));
+    assert!(page.contains("strict-transport-security: max-age=31536000"));
+    assert!(page.contains("cache-control: no-cache"));
+    let asset = http_get(&addr, "/assets/app-abc123.js").await.to_lowercase();
+    assert!(
+        asset.contains("cache-control: public, max-age=31536000, immutable"),
+        "{asset}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn rejects_websockets_from_other_origins_when_configured() {
+    let (addr, _) = start(Config {
+        allowed_origins: vec!["https://pcdrop.example".into()],
+        ..Config::default()
+    })
+    .await;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let mut bad = format!("ws://{addr}/ws").into_client_request().unwrap();
+    bad.headers_mut()
+        .insert("origin", "https://evil.example".parse().unwrap());
+    assert!(connect_async(bad).await.is_err(), "foreign origin must be refused");
+    let mut good = format!("ws://{addr}/ws").into_client_request().unwrap();
+    good.headers_mut()
+        .insert("origin", "https://pcdrop.example".parse().unwrap());
+    assert!(connect_async(good).await.is_ok());
+}
+
+#[tokio::test]
+async fn limits_connections_and_code_creation_per_address() {
+    let (addr, _) = start(Config {
+        max_connections_per_ip: 2,
+        max_rooms_per_ip_per_minute: 2,
+        ..Config::default()
+    })
+    .await;
+    let mut a = connect(&addr).await;
+    let mut b = connect(&addr).await;
+    assert!(
+        connect_async(format!("ws://{addr}/ws")).await.is_err(),
+        "third connection refused"
+    );
+
+    send(&mut a, json!({"type": "create"})).await;
+    assert_eq!(recv(&mut a).await["type"], "created");
+    send(&mut b, json!({"type": "create"})).await;
+    assert_eq!(recv(&mut b).await["type"], "created");
+    drop(a);
+    // A slot frees up when a connection closes…
+    let mut c = loop {
+        if let Ok((ws, _)) = connect_async(format!("ws://{addr}/ws")).await {
+            break ws;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    // …but this address has used its two codes for the minute.
+    send(&mut c, json!({"type": "create"})).await;
+    assert_eq!(recv(&mut c).await["code"], "rate-limited");
 }

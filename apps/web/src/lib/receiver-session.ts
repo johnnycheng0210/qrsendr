@@ -138,7 +138,10 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
             this.roomLost = true;
             return;
           }
-          this.set({ phase: "ended", error: message });
+          if (code === "server-full") return this.set({ phase: "ended", error: message });
+          // The room is gone (expired while the phone was away, server restarted…): a PC
+          // can always start over, so put a fresh code up instead of a dead end.
+          this.pairNewPhone();
         },
         onMessage: (msg) => {
           switch (msg.type) {
@@ -146,9 +149,19 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
               this.set({ phase: "waiting", joinUrl: this.joinUrl(msg.roomId) });
               break;
             case "reconnected":
-              // A reload rejoined the room: same QR code, and re-pair if the phone is still there.
+              // A reload (or a dropped socket) rejoined the room.
               this.set({ joinUrl: this.joinUrl(this.signaling?.room ?? "") });
-              if (this.getSnapshot().phase === "starting") this.set({ phase: msg.peerPresent ? "connecting" : "waiting" });
+              if (this.getSnapshot().phase === "starting") {
+                if (!msg.paired) {
+                  this.set({ phase: "waiting" }); // nobody scanned yet: same, still valid code
+                } else {
+                  // A phone was paired. Its code is used up, so wait for the phone to come back,
+                  // and offer a re-opened code if it doesn't (the away timer).
+                  this.wasPaired = true;
+                  this.set({ phase: msg.peerPresent ? "connecting" : "reconnecting" });
+                  this.armAwayTimer();
+                }
+              }
               if (msg.peerPresent && peer.state !== "connected") void peer.start();
               break;
             case "peer-joined":

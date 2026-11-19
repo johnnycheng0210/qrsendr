@@ -121,6 +121,13 @@ The rules that make it robust:
 | 17 | Two QR scans of a used code | — | second phone: "Another device already used this code" | transfer: a used QR code |
 | 18 | Files picked while sending | had to wait | queued, sent next; optional auto-accept | recovery: queued and auto-accepted |
 
+| 19 | PC page reloaded while the phone was away | showed the used-up code ("already used") | waits, then re-opens a working code after 8 s | audit: PC reloaded while the phone is away |
+| 20 | Server forgot the room while the phone was away | dead-end error | fresh code | (session logic) |
+| 21 | Second batch to the phone before the first was saved | first batch vanished from "Save" | both kept, "2 files ready to save" | audit: two batches with the same file name |
+| 22 | Same file name in two batches to the phone | first copy overwritten, unreadable | each transfer staged separately | audit: two batches with the same file name |
+| 23 | Files dropped on the PC during a send | queued invisibly | ignored | audit: dropped while sending |
+| 24 | Hundreds of files picked at once | file list too big for one message: hung "Waiting to accept" | sent in parts of 250 | audit: hundreds of files |
+
 ### Known, accepted behaviour
 
 - **Cancel after all files arrived:** if the phone cancels and starts a new transfer before the PC's "all saved" arrives, the phone shows the old one as cancelled although the PC kept every file (byte-exact). This is harmless and the chaos test accepts it explicitly.

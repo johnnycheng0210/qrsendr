@@ -39,6 +39,11 @@ export const guestRoom = {
   save: (roomId: string, credentials: RoomCredentials | null) => write(guestKey(roomId), credentials),
 };
 
+/** iPhone/iPad (Safari's quirks: photo conversion, settings paths). */
+export function isApple(ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1): boolean {
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch);
+}
+
 /** A human name for this device, shown on the other side ("Connected to iPhone"). */
 export function deviceName(ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1): string {
   if (/iPhone/.test(ua)) return "iPhone";

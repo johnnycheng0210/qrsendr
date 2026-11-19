@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertIcon, AnimatedCheck, CloseIcon, QrIcon, DownloadIcon, FolderIcon, PhoneIcon, UploadIcon, WifiOffIcon } from "../components/icons.tsx";
 import { OutgoingCard } from "../components/transfer-cards.tsx";
+import { PrivacyNote } from "../components/PrivacyNote.tsx";
 import { Card, ConnectionPill, FileList, Hero, Progress, QrCode, Shell, Spinner, type FileRow } from "../components/ui.tsx";
 import { formatBytes, plural } from "../lib/format.ts";
 import { useLiveProgress, useSecondsSinceMount, useStore } from "../lib/hooks.ts";
@@ -78,7 +79,8 @@ export function ReceiverPage() {
     else void bestDownloadMode().then(setDownloadMode);
     if (forced === "stream") void prepareStreamDownloads();
     if (canPickFolder()) void loadRememberedFolder().then((dir) => dir && setFolder((current) => current ?? dir));
-    (window as unknown as { __pcdrop?: unknown }).__pcdrop = session;
+    // Test hook (drives drops/progress in e2e); not part of production builds.
+    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __pcdrop?: unknown }).__pcdrop = session;
     const warn = (e: BeforeUnloadEvent) => {
       if (session.getSnapshot().transfer?.state === "receiving") e.preventDefault();
     };
@@ -117,8 +119,9 @@ export function ReceiverPage() {
   };
 
   const device = snap.peerDevice ?? "phone";
-  const canSend = snap.phase === "connected";
   const sendingNow = !!snap.outgoing && !["complete", "failed", "rejected"].includes(snap.outgoing.state);
+  // One send at a time: nothing can pile up invisibly behind a running transfer.
+  const canSend = snap.phase === "connected" && !sendingNow;
   const dragging = useFileDrop(canSend, (files) => {
     if (snap.outgoing && !sendingNow) session.dismissSend();
     session.sendFiles(files);
@@ -296,6 +299,7 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
               <code data-testid="join-url">{snap.joinUrl}</code>
             </details>
           )}
+          <PrivacyNote />
           {deviceName() !== "phone" && (
             <a className="link small" href="/" data-testid="use-as-sender">
               Use this {deviceName()} to send

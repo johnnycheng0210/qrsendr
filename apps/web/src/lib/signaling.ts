@@ -7,7 +7,8 @@
 export type ServerMessage =
   | { type: "created"; roomId: string; token: string; ttlMs: number }
   | { type: "joined"; roomId: string; token: string }
-  | { type: "reconnected"; role: "host" | "guest"; peerPresent: boolean }
+  /** `paired`: a phone joined this room before, so its QR code is used up until reopened. */
+  | { type: "reconnected"; role: "host" | "guest"; peerPresent: boolean; paired: boolean }
   /** `newDevice`: a fresh join (possibly a different device), not a reconnect. */
   | { type: "peer-joined"; newDevice: boolean }
   | { type: "reopened" }

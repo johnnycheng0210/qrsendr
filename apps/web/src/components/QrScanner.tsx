@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { pairingUrl } from "../lib/pairing.ts";
+import { isApple } from "../lib/persist.ts";
 import { CloseIcon } from "./icons.tsx";
 
 export function canScanInPage(): boolean {
@@ -42,7 +43,13 @@ export function QrScanner({ onClose }: { onClose(): void }) {
         });
       } catch (err) {
         const denied = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError");
-        setError(denied ? "Camera blocked. Allow it in Settings › Safari › Camera." : "No camera found");
+        setError(
+          !denied
+            ? "No camera found"
+            : isApple()
+              ? "Camera blocked. Allow it in Settings › Safari › Camera."
+              : "Camera blocked. Allow it in the browser's site settings.",
+        );
         return;
       }
       if (stopped) return stream.getTracks().forEach((t) => t.stop());

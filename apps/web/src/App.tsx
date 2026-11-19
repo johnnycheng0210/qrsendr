@@ -1,6 +1,7 @@
 import { ReceiverPage } from "./pages/ReceiverPage.tsx";
 import { SenderPage } from "./pages/SenderPage.tsx";
 import { LabPage } from "./pages/LabPage.tsx";
+import { PrivacyPage } from "./pages/PrivacyPage.tsx";
 import { deviceName } from "./lib/persist.ts";
 import { PhoneHome } from "./pages/PhoneHome.tsx";
 import { route } from "./route.ts";
@@ -16,6 +17,7 @@ export function App() {
   }
   if (r.page === "sender") return <SenderPage roomId={r.roomId} />;
   if (r.page === "lab") return <LabPage />;
+  if (r.page === "privacy") return <PrivacyPage />;
   return (
     <div className="shell">
       <main>

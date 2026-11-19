@@ -33,9 +33,11 @@ pub enum ServerMsg {
         room_id: String,
         token: String,
     },
+    /// `paired`: a guest has joined this room, so its QR code is used up (until reopened).
     Reconnected {
         role: Role,
         peer_present: bool,
+        paired: bool,
     },
     /// The other device connected. `new_device`: a fresh join (negotiate from scratch,
     /// drop transfers with the previous device) rather than a reconnect.
@@ -124,10 +126,11 @@ mod tests {
         let msg = ServerMsg::Reconnected {
             role: Role::Guest,
             peer_present: true,
+            paired: true,
         };
         assert_eq!(
             serde_json::to_value(msg).unwrap(),
-            json!({"type": "reconnected", "role": "guest", "peerPresent": true})
+            json!({"type": "reconnected", "role": "guest", "peerPresent": true, "paired": true})
         );
         assert_eq!(
             serde_json::to_value(ServerMsg::PeerJoined { new_device: true }).unwrap(),

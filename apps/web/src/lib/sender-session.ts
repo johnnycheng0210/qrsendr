@@ -160,13 +160,13 @@ export class SenderSession extends Store<SenderSnapshot> {
   // ---- receiving (PC → phone) ------------------------------------------------
 
   acceptIncoming(): void {
-    const received: File[] = [];
-    this.set({ received });
+    const transferId = this.getSnapshot().incoming?.manifest.transferId;
+    if (!transferId) return;
+    // Files from an earlier batch that weren't saved yet stay available: add to them.
     this.hub.accept(
       { kind: "keep" },
-      stagingSinkFactory((_entry, file) => {
-        received.push(file);
-        this.set({ received: [...received] });
+      stagingSinkFactory(transferId, (_entry, file) => {
+        this.set({ received: [...this.getSnapshot().received, file] });
       }),
     );
   }

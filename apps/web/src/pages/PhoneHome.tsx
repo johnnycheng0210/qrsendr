@@ -2,6 +2,7 @@
 import { ScanQrButton } from "../components/QrScanner.tsx";
 import { PhoneIcon } from "../components/icons.tsx";
 import { Card, Hero, Shell } from "../components/ui.tsx";
+import { PrivacyNote } from "../components/PrivacyNote.tsx";
 
 export function PhoneHome() {
   return (
@@ -12,6 +13,7 @@ export function PhoneHome() {
         <a className="link small" href="/?pc=1">
           Use this phone as the PC
         </a>
+        <PrivacyNote />
       </Card>
     </Shell>
   );

@@ -114,6 +114,8 @@ pub struct Joined<T> {
 #[derive(Debug)]
 pub struct Reconnected<T> {
     pub role: Role,
+    /// A guest has joined the room at some point.
+    pub paired: bool,
     /// The other side, if connected; it should be told we're back.
     pub peer: Option<T>,
     /// A stale connection that held this role and should be closed.
@@ -229,6 +231,7 @@ impl<T: Clone> Registry<T> {
         room.expires_at = now + ttl;
         Ok(Reconnected {
             role,
+            paired: room.guest.is_some(),
             peer: room.peer(role).cloned(),
             replaced,
         })

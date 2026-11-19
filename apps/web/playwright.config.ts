@@ -29,6 +29,10 @@ export default defineConfig<TestFixtures, WorkerFixtures>({
       reuseExistingServer: false,
       timeout: 300_000,
       env: {
+        VITE_TEST_HOOKS: "1",
+        // The suite creates far more codes per minute from one address than any person.
+        PCDROP_ROOMS_PER_IP_PER_MINUTE: "100000",
+        PCDROP_MAX_CONNECTIONS_PER_IP: "1000",
         PCDROP_ADDR: `127.0.0.1:${PORT}`,
         PCDROP_STATIC_DIR: "dist",
         PCDROP_ICE_SERVERS: "[]",
@@ -50,6 +54,8 @@ export default defineConfig<TestFixtures, WorkerFixtures>({
         PCDROP_ICE_SERVERS: "[]",
         PCDROP_PUBLIC_ORIGIN: `http://127.0.0.1:${PORT + 1}`,
         PCDROP_ROOM_TTL_SECS: "2",
+        PCDROP_ROOMS_PER_IP_PER_MINUTE: "100000",
+        PCDROP_MAX_CONNECTIONS_PER_IP: "1000",
         RUST_LOG: "warn",
       },
     },

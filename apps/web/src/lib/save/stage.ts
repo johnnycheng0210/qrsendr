@@ -12,11 +12,13 @@ import { sanitizeFileName, uniqueName } from "./names.ts";
 
 const STAGING_DIR = "pcdrop-incoming";
 
-async function stagingDir(): Promise<FileSystemDirectoryHandle | null> {
+async function stagingDir(transferId: string): Promise<FileSystemDirectoryHandle | null> {
   try {
     if (!navigator.storage?.getDirectory || !("createWritable" in FileSystemFileHandle.prototype)) return null;
     const root = await navigator.storage.getDirectory();
-    return await root.getDirectoryHandle(STAGING_DIR, { create: true });
+    const all = await root.getDirectoryHandle(STAGING_DIR, { create: true });
+    // One folder per transfer: two batches can contain the same file name.
+    return await all.getDirectoryHandle(transferId.replace(/[^\w-]/g, "_"), { create: true });
   } catch {
     return null;
   }
@@ -33,8 +35,8 @@ export async function clearStaging(): Promise<void> {
 }
 
 /** Sinks that stage each file and report it, as a `File`, once complete. */
-export function stagingSinkFactory(onStaged: (entry: FileEntry, file: File) => void): SinkFactory {
-  const dirPromise = stagingDir();
+export function stagingSinkFactory(transferId: string, onStaged: (entry: FileEntry, file: File) => void): SinkFactory {
+  const dirPromise = stagingDir(transferId);
   const taken = new Set<string>();
   return async (entry: FileEntry): Promise<FileSink> => {
     const dir = await dirPromise;
