@@ -22,6 +22,9 @@ export function App() {
         <section className="card card-error" data-testid="not-found">
           <h2>That link isn't valid</h2>
           <p className="muted">Scan the QR code shown by PC Drop on your PC again.</p>
+          <a className="btn btn-block" href="/" data-testid="go-start">
+            Go to the start page
+          </a>
         </section>
       </main>
     </div>

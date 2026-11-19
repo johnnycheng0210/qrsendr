@@ -45,6 +45,33 @@ Either side can reconnect with its secret token at any time while the room exist
 | blocked | network-blocked help | Try again |
 | ended | why, and "scan the QR code on your PC" | — |
 
+## Screens and their exits
+
+Rule: every screen has one obvious way forward and exactly one way out. Two controls never do the same thing.
+
+**PC**
+
+| Screen | Header | Main card | Way forward | Way out |
+| --- | --- | --- | --- | --- |
+| Getting a code | — | spinner → "Can't reach PC Drop" after 10 s | (automatic) | Reload |
+| QR code (waiting) | — | QR | phone scans | — (nothing to leave). On a phone: "Use this phone to send instead" |
+| Connecting | — | "Connecting…" (+ QR after 8 s) | (automatic) | Cancel → fresh QR |
+| Connected | QR code · Disconnect | Ready, or the QR card when asked (with Hide) | phone sends / Send files / drop | Disconnect (asks if a transfer runs) |
+| Phone disconnected | Disconnect | "…disconnected. Waiting for it" (+ QR after 8 s); transfers stay below, paused | phone returns, or scans the QR | Disconnect |
+| Network blocked | — | explanation | Try again | — |
+| Ended | — | why | Get a new code | — |
+
+**Phone**
+
+| Screen | Header | Main card | Way forward | Way out |
+| --- | --- | --- | --- | --- |
+| Start page (site opened directly) | — | "Connect to your PC" | Scan QR code | "Use this device as the PC instead" (and back) |
+| Joining / connecting | — | "Connecting…" → "Can't reach your PC" after 15 s | (automatic) / Scan the QR code | Cancel |
+| Connected | Disconnect | picker; transfers; "Add more" while sending | Photos & videos / Files | Disconnect (asks if a transfer runs) |
+| Reconnecting / offline / can't reach | Disconnect | what's wrong; retries every 5 s; transfers stay, paused | (automatic) / Scan the QR code | Disconnect |
+| Ended (disconnected, replaced, link invalid) | — | why | Scan QR code | — |
+| Broken link | — | "That link isn't valid" | Go to the start page | — |
+
 ## 4. Link repair (both devices)
 
 ```mermaid

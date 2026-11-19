@@ -52,7 +52,8 @@ test("if the phone vanishes before the connection is up, the PC offers the QR co
   const url = await openReceiver(pc);
   await phone.goto(url);
   await expect(pc.getByTestId("connecting")).toBeVisible();
-  await expect(pc.getByTestId("rescan")).toBeVisible({ timeout: 20_000 });
+  // The QR code appears inside the "Connecting…" notice.
+  await expect(pc.getByTestId("connecting").getByTestId("rescan-url")).toBeAttached({ timeout: 20_000 });
   expect(await pc.getByTestId("rescan-url").textContent()).toBe(url);
 });
 

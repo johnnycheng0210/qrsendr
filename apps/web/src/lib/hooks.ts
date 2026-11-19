@@ -70,3 +70,14 @@ export function useWakeLock(active: boolean): void {
     };
   }, [active]);
 }
+
+/** Whole seconds since the component mounted (remount it to restart the count). */
+export function useSecondsSinceMount(): number {
+  const [start] = useState(() => Date.now());
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return Math.floor((now - start) / 1000);
+}

@@ -3,7 +3,7 @@ import { AlertIcon, AnimatedCheck, CloseIcon, DownloadIcon, FileIcon, PhotoIcon,
 import { OutgoingCard } from "../components/transfer-cards.tsx";
 import { Card, ConnectionPill, FileList, Hero, Progress, Shell, Spinner, type FileRow } from "../components/ui.tsx";
 import { formatBytes, plural } from "../lib/format.ts";
-import { useLiveProgress, useStore, useWakeLock } from "../lib/hooks.ts";
+import { useLiveProgress, useSecondsSinceMount, useStore, useWakeLock } from "../lib/hooks.ts";
 import { canShareFiles, downloadFiles, shareFiles } from "../lib/save/stage.ts";
 import { withMediaNames } from "../lib/naming.ts";
 import { SenderSession, type SenderSnapshot } from "../lib/sender-session.ts";
@@ -56,16 +56,15 @@ export function SenderPage({ roomId }: { roomId: string }) {
 
   const paired = snap.phase === "connected" || snap.phase === "reconnecting";
 
-  const startOver = () => {
+  // One way out while paired: Disconnect (asks first if a transfer is running).
+  const disconnect = () => {
     const busy = MOVING.has(out?.state ?? "") || MOVING.has(inc?.state ?? "");
-    if (busy && !window.confirm("Stop the transfer and start over?")) return;
+    if (busy && !window.confirm("Stop the transfer and disconnect from your PC?")) return;
     session.disconnect();
-    location.assign("/"); // the phone start page, with the QR scanner
   };
 
   return (
     <Shell
-      onStartOver={startOver}
       status={
         paired && (
           <ConnectionPill
@@ -77,7 +76,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
       }
       action={
         paired && (
-          <button className="chip" data-testid="disconnect" aria-label="Disconnect from your PC" onClick={() => session.disconnect()}>
+          <button className="chip" data-testid="disconnect" aria-label="Disconnect from your PC" onClick={disconnect}>
             <CloseIcon size={16} /> Disconnect
           </button>
         )
@@ -176,26 +175,16 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
   }
 }
 
-/** Seconds since this component mounted (remount it to restart the count). */
-function useSecondsSinceMount(): number {
-  const [start] = useState(() => Date.now());
-  const [now, setNow] = useState(start);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return (now - start) / 1000;
-}
-
 /** Can't reach the PC (yet). Says why as soon as we know, and offers a way out. */
 function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: SenderSession }) {
   const seconds = useSecondsSinceMount();
-  // Always a way out, e.g. when the phone is on the wrong network.
-  const stop = (
-    <button className="btn btn-quiet btn-block" data-testid="stop-reconnecting" onClick={() => session.disconnect()}>
-      Stop and disconnect
-    </button>
-  );
+  // Before pairing there's no header Disconnect, so the card offers the way out.
+  const stop =
+    snap.phase === "reconnecting" ? null : (
+      <button className="btn btn-quiet btn-block" data-testid="cancel-connecting" onClick={() => session.disconnect()}>
+        Cancel
+      </button>
+    );
   if (snap.offline) {
     return (
       <Card center tone="warn" testId="offline">
@@ -226,7 +215,7 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
       />
       <Spinner label="Retrying automatically…" />
       <p className="small muted">If your PC shows a QR code, scan it to connect again.</p>
-      <ScanQrButton label="Scan the QR code" />
+      <ScanQrButton label="Scan the QR code" primary={false} />
       {stop}
     </Card>
   );

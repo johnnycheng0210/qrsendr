@@ -3,7 +3,8 @@ import { AlertIcon, AnimatedCheck, CloseIcon, QrIcon, DownloadIcon, FolderIcon, 
 import { OutgoingCard } from "../components/transfer-cards.tsx";
 import { Card, ConnectionPill, FileList, Hero, Progress, QrCode, Shell, Spinner, type FileRow } from "../components/ui.tsx";
 import { formatBytes, plural } from "../lib/format.ts";
-import { useLiveProgress, useStore } from "../lib/hooks.ts";
+import { useLiveProgress, useSecondsSinceMount, useStore } from "../lib/hooks.ts";
+import { deviceName } from "../lib/persist.ts";
 import { ReceiverSession, type ReceiverSnapshot } from "../lib/receiver-session.ts";
 import { bestDownloadMode, prepareStreamDownloads, type DownloadMode } from "../lib/save/download.ts";
 import { canPickFolder, ensureWritable, pickFolder } from "../lib/save/folder.ts";
@@ -132,25 +133,26 @@ export function ReceiverPage() {
     />
   ) : null;
 
-  const startOver = () => {
-    const busy = snap.transfer?.state === "receiving" || (!!snap.outgoing && !["complete", "failed", "rejected"].includes(snap.outgoing.state));
-    if (busy && !window.confirm("Stop the transfer and start over with a new QR code?")) return;
+  // One way out while paired: Disconnect (asks first if a transfer is running).
+  const disconnect = () => {
+    const busy = snap.transfer?.state === "receiving" || sendingNow;
+    if (busy && !window.confirm(`Stop the transfer and disconnect your ${device}?`)) return;
     session.pairNewPhone();
   };
+  const hasTransfers = !!snap.transfer || !!snap.outgoing;
 
   return (
     <Shell
-      onStartOver={startOver}
       status={status}
       action={
         paired && (
           <div className="row tight">
-            {!snap.rescan && (
+            {snap.phase === "connected" && !snap.rescan && (
               <button className="chip" data-testid="show-qr" aria-label="Show the QR code to reconnect your phone" onClick={() => session.showQr()}>
                 <QrIcon size={16} /> QR code
               </button>
             )}
-            <button className="chip" data-testid="pair-new" aria-label={`Disconnect from your ${device} and show a new QR code`} onClick={() => session.pairNewPhone()}>
+            <button className="chip" data-testid="pair-new" aria-label={`Disconnect from your ${device} and show a new QR code`} onClick={disconnect}>
               <CloseIcon size={16} /> Disconnect
             </button>
           </div>
@@ -172,17 +174,14 @@ export function ReceiverPage() {
         }}
       />
       {dragging && <div className="dropzone">Drop to send to your {device}</div>}
-      {snap.rescan && snap.phase !== "waiting" && snap.joinUrl && (
+      {(snap.phase === "connecting" || snap.phase === "reconnecting") && (
+        <LinkNotice key={snap.phase} snap={snap} session={session} device={device} />
+      )}
+      {snap.phase === "connected" && snap.rescan && snap.joinUrl && (
         <Card center testId="rescan">
           <QrCode value={snap.joinUrl} />
-          <Hero
-            title="Scan to reconnect"
-            sub={`Scan with your ${device} if its page was closed, or with another phone. Whichever connects takes over this session.`}
-          />
-          <details>
-            <summary>Can't scan?</summary>
-            <code data-testid="rescan-url">{snap.joinUrl}</code>
-          </details>
+          <Hero title="Scan to reconnect" sub={`For your ${device} if its page was closed, or another phone. Whichever connects takes over.`} />
+          <RescanLink url={snap.joinUrl} />
           <button className="btn btn-quiet btn-block" onClick={() => session.hideQr()}>
             Hide
           </button>
@@ -221,10 +220,71 @@ export function ReceiverPage() {
           onAcceptFolder={acceptToFolder}
           onAcceptDownload={acceptToDownloads}
         />
-      ) : snap.outgoing ? null : (
+      ) : hasTransfers || snap.phase === "connecting" || snap.phase === "reconnecting" || (snap.phase === "connected" && snap.rescan) ? null : (
         <ConnectionCard key={snap.phase} snap={snap} session={session} device={device} folder={folder} onChangeFolder={chooseFolder} />
       )}
     </Shell>
+  );
+}
+
+/** Spinner while getting a code; if the server can't be reached, say so instead of spinning. */
+function StartingCard() {
+  const seconds = useSecondsSinceMount();
+  if (seconds < 10) {
+    return (
+      <Card center>
+        <Spinner />
+      </Card>
+    );
+  }
+  return (
+    <Card center tone="error" testId="server-unreachable">
+      <Hero icon={<WifiOffIcon size={26} />} title="Can't reach PC Drop" sub="Check this PC's internet connection. Still trying…" />
+      <button className="btn btn-block" onClick={() => location.reload()}>
+        Reload
+      </button>
+    </Card>
+  );
+}
+
+function RescanLink({ url }: { url: string }) {
+  return (
+    <details>
+      <summary>Can't scan?</summary>
+      <code data-testid="rescan-url">{url}</code>
+    </details>
+  );
+}
+
+/**
+ * The link to the phone isn't up: connecting (a phone just scanned) or reconnecting
+ * (it dropped). Stays on screen above any transfer. Once the phone has been gone a
+ * while, the QR code appears right here so it (or another phone) can scan back in.
+ */
+function LinkNotice({ snap, session, device }: { snap: ReceiverSnapshot; session: ReceiverSession; device: string }) {
+  const qr = snap.rescan && snap.joinUrl;
+  return (
+    <Card center tone={snap.phase === "reconnecting" ? "warn" : undefined} testId={snap.phase}>
+      {snap.phase === "connecting" ? (
+        <Spinner label={`Connecting to your ${device}…`} />
+      ) : (
+        <Spinner label={`Your ${device} disconnected. Waiting for it…`} />
+      )}
+      {qr ? (
+        <>
+          <QrCode value={snap.joinUrl!} />
+          <p className="small muted">If its page was closed, scan this with it (or another phone) to reconnect.</p>
+          <RescanLink url={snap.joinUrl!} />
+        </>
+      ) : (
+        snap.phase === "reconnecting" && <p className="small muted">If it locked or lost Wi‑Fi, it reconnects by itself and transfers continue.</p>
+      )}
+      {snap.phase === "connecting" && (
+        <button className="btn btn-quiet btn-block" data-testid="cancel-connecting" onClick={() => session.pairNewPhone()}>
+          Cancel
+        </button>
+      )}
+    </Card>
   );
 }
 
@@ -239,11 +299,7 @@ interface ConnectionCardProps {
 function ConnectionCard({ snap, session, device, folder, onChangeFolder }: ConnectionCardProps) {
   switch (snap.phase) {
     case "starting":
-      return (
-        <Card center>
-          <Spinner />
-        </Card>
-      );
+      return <StartingCard />;
     case "waiting":
       return (
         <Card center testId="waiting">
@@ -255,15 +311,11 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
               <code data-testid="join-url">{snap.joinUrl}</code>
             </details>
           )}
-        </Card>
-      );
-    case "connecting":
-      return (
-        <Card center testId="connecting">
-          <Spinner label={`Connecting to your ${device}…`} />
-          <button className="btn btn-quiet btn-block" data-testid="cancel-connecting" onClick={() => session.pairNewPhone()}>
-            Cancel
-          </button>
+          {deviceName() !== "phone" && (
+            <a className="link small" href="/" data-testid="use-as-sender">
+              Use this {deviceName()} to send instead
+            </a>
+          )}
         </Card>
       );
     case "connected":
@@ -301,19 +353,9 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
           )}
         </Card>
       );
+    case "connecting":
     case "reconnecting":
-      return (
-        <Card center tone="warn" testId="reconnecting">
-          <Spinner label={`Your ${device} disconnected. Waiting for it to come back…`} />
-          <p className="small muted">
-            If it locked or lost Wi‑Fi, it reconnects by itself and transfers pick up where they stopped. If its page was
-            closed, scan the QR code.
-          </p>
-          <button className="btn btn-quiet btn-block" data-testid="stop-waiting" onClick={() => session.pairNewPhone()}>
-            Stop waiting
-          </button>
-        </Card>
-      );
+      return null; // shown by LinkNotice
     case "blocked":
       return (
         <Card center tone="error" testId="blocked">

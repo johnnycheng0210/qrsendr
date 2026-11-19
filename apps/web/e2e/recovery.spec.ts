@@ -31,7 +31,8 @@ test.describe("losing the network", () => {
     // The page is gone for good (closed tab), so it can't reconnect by itself.
     await phone.close();
     await expect(pc.getByTestId("reconnecting")).toBeVisible();
-    const rescan = pc.getByTestId("rescan");
+    // The QR code appears inside the "disconnected" notice.
+    const rescan = pc.getByTestId("reconnecting").getByTestId("qr");
     await expect(rescan).toBeVisible({ timeout: 20_000 });
     expect(await pc.getByTestId("rescan-url").textContent()).toBe(firstUrl);
 
@@ -70,7 +71,7 @@ test.describe("losing the network", () => {
     await pc.getByTestId("show-qr").click();
     const url = await pc.getByTestId("rescan-url").textContent();
     await drop(phone); // reconnects by itself with its saved token
-    await expect(pc.getByTestId("rescan")).toHaveCount(0, { timeout: 15_000 });
+    await expect(pc.getByTestId("rescan-url")).toHaveCount(0, { timeout: 15_000 });
     await expect(phone.getByText("Connected to PC")).toBeVisible();
     const intruder = await phoneBrowser.newPage();
     await intruder.goto(url!);

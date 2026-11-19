@@ -48,6 +48,9 @@ export function LabPage() {
     <Shell>
       <Card>
         <Hero title="Picker lab" sub="Tap a variant, choose the same video each time, and compare. Lower time and the original size = better." />
+        <a className="link small" href="/">
+          Back to PC Drop
+        </a>
         <div className="actions single">
           {VARIANTS.map((v) => (
             <label key={v.id} className="btn btn-secondary" onClick={() => (started.current = { id: v.id, at: performance.now() })}>

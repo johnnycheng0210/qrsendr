@@ -5,46 +5,20 @@ import type { LiveProgress } from "../lib/hooks.ts";
 import type { PathInfo } from "../lib/peer.ts";
 import { fileIconFor } from "./icons.tsx";
 
-interface ShellProps {
-  children: ReactNode;
-  status?: ReactNode;
-  action?: ReactNode;
-  /** Start over: the logo and a footer button both trigger it, so nobody is ever stuck. */
-  onStartOver?: () => void;
-}
-
-export function Shell({ children, status, action, onStartOver }: ShellProps) {
-  const brand = (
-    <>
-      <img src="/icon.svg" alt="" width={22} height={22} />
-      PC Drop
-    </>
-  );
+export function Shell({ children, status, action }: { children: ReactNode; status?: ReactNode; action?: ReactNode }) {
   return (
     <div className="shell">
       <header className="top">
-        {onStartOver ? (
-          <button className="brand brand-button" onClick={onStartOver} aria-label="PC Drop: start over" data-testid="logo">
-            {brand}
-          </button>
-        ) : (
-          <a className="brand brand-button" href="/" aria-label="PC Drop home">
-            {brand}
-          </a>
-        )}
+        <span className="brand">
+          <img src="/icon.svg" alt="" width={22} height={22} />
+          PC Drop
+        </span>
         {action}
       </header>
       <main>
         {status && <div className="status-row">{status}</div>}
         {children}
       </main>
-      {onStartOver && (
-        <footer className="foot">
-          <button className="link small" data-testid="start-over" onClick={onStartOver}>
-            Stuck? Start over
-          </button>
-        </footer>
-      )}
     </div>
   );
 }

@@ -30,45 +30,76 @@ function qrVideo(text: string, path: string): void {
   writeFileSync(path, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F30:1 Ip A1:1 C420jpeg\nFRAME\n`), y, uv]));
 }
 
-test.describe("ways out", () => {
-  test("the phone can stop reconnecting and is offered the scanner", async ({ pc, phone }) => {
+test.describe("ways out: every screen has exactly one", () => {
+  test("phone, reconnecting: the header's Disconnect ends it and offers the scanner", async ({ pc, phone }) => {
     await pair(pc, phone);
     await pc.close(); // nothing to reconnect to
-    await phone.getByTestId("stop-reconnecting").click();
+    await expect(phone.getByTestId("reconnecting")).toBeVisible();
+    await expect(phone.getByTestId("cancel-connecting")).toHaveCount(0); // no duplicate in the card
+    await phone.getByTestId("disconnect").click();
     const ended = phone.getByTestId("ended");
     await expect(ended).toContainText("Disconnected");
     await expect(ended.getByTestId("scan-qr")).toBeVisible();
   });
 
-  test("the PC can stop waiting for a phone that left", async ({ pc, phone }) => {
-    await pair(pc, phone);
-    await phone.close();
-    await pc.getByTestId("stop-waiting").click();
-    await expect(pc.getByTestId("waiting")).toBeVisible();
+  test("phone, connecting (before pairing): the card's Cancel ends it", async ({ pc, phone }) => {
+    await pc.addInitScript(() => {
+      RTCPeerConnection.prototype.createOffer = (() => new Promise(() => {})) as never;
+    });
+    await phone.goto(await openReceiver(pc));
+    await expect(phone.getByTestId("disconnect")).toHaveCount(0);
+    await phone.getByTestId("cancel-connecting").click();
+    await expect(phone.getByTestId("ended")).toBeVisible();
   });
 
-  test("start over: the logo and the footer reset both devices", async ({ pc, phone }) => {
+  test("PC, phone gone: the header's Disconnect goes back to a fresh code", async ({ pc, phone }) => {
     const first = await openReceiver(pc);
     await phone.goto(first);
-    await expect(phone.getByText("Connected to PC")).toBeVisible();
-    await pc.getByTestId("logo").click();
+    await expect(pc.getByText("Connected to iPhone")).toBeVisible();
+    await phone.close();
+    await expect(pc.getByTestId("reconnecting")).toBeVisible();
+    await pc.getByTestId("pair-new").click();
     await expect(pc.getByTestId("waiting")).toBeVisible();
     expect(await pc.getByTestId("join-url").textContent()).not.toBe(first);
-    await expect(phone.getByTestId("ended")).toContainText("Disconnected by the PC");
-
-    // On the phone, "Start over" leads to the start page with the scanner.
-    await phone.getByTestId("start-over").click();
-    await expect(phone.getByTestId("phone-home")).toBeVisible();
   });
 
-  test("starting over mid-transfer asks first", async ({ pc, phone, files }) => {
+  test("PC, connecting: Cancel goes back to a fresh code", async ({ pc, phone }) => {
+    await phone.addInitScript(() => {
+      RTCPeerConnection.prototype.setRemoteDescription = () => new Promise(() => {});
+    });
+    await phone.goto(await openReceiver(pc));
+    await pc.getByTestId("cancel-connecting").click();
+    await expect(pc.getByTestId("waiting")).toBeVisible();
+  });
+
+  test("disconnecting mid-transfer asks first", async ({ pc, phone, files }) => {
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([files.create("big.mov", 300 * 1024 * 1024).path]);
     await pc.getByTestId("accept-folder").click();
     await expect(phone.getByTestId("send-sending")).toBeVisible();
     pc.once("dialog", (d) => void d.dismiss()); // "Stop the transfer…?" → no
-    await pc.getByTestId("start-over").click();
+    await pc.getByTestId("pair-new").click();
     await expect(pc.getByTestId("transfer-receiving")).toBeVisible();
+  });
+
+  test("the PC says so when it can't reach the server, instead of spinning", async ({ pc }) => {
+    await pc.routeWebSocket(/\/ws$/, (ws) => ws.close());
+    await pc.goto("/");
+    await expect(pc.getByTestId("server-unreachable")).toContainText("Can't reach PC Drop", { timeout: 20_000 });
+  });
+
+  test("a broken link leads back to the start", async ({ phone }) => {
+    await phone.goto("/r/not-a-room");
+    await phone.getByTestId("go-start").click();
+    await expect(phone.getByTestId("phone-home")).toBeVisible();
+  });
+
+  test("mode switch works both ways on a phone", async ({ phone }) => {
+    await phone.goto("/");
+    await phone.getByText("Use this device as the PC instead").click();
+    await expect(phone.getByTestId("waiting")).toBeVisible();
+    await phone.getByTestId("use-as-sender").click();
+    await expect(phone.getByTestId("phone-home")).toBeVisible();
   });
 });
 
@@ -77,8 +108,6 @@ test.describe("phone start page and scanner", () => {
     await phone.goto("/");
     await expect(phone.getByTestId("phone-home")).toContainText("Connect to your PC");
     await expect(phone.getByTestId("scan-qr")).toBeVisible();
-    await phone.getByText("Use this device as the PC instead").click();
-    await expect(phone.getByTestId("qr")).toBeVisible();
   });
 
   test("scanning the PC's code with the in-page scanner pairs the phone", async ({ pc, baseURL, files, senderBrowser }) => {
