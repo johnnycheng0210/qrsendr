@@ -66,7 +66,7 @@ qrdrop/
     e2e/               Playwright suite (two real browsers per test)
   packages/protocol/   transfer protocol, pure TypeScript, no DOM APIs
   crates/signal/       Rust signaling server (axum WebSockets)
-  docs/                protocol reference, spike findings
+  docs/                protocol reference, deploy guide, launch test plan
   tools/               optional build helpers (zig linker shims, benchmark)
 ```
 
@@ -129,4 +129,4 @@ linker = "tools/zigcc-windows"
 
 ## Status
 
-M1–M4 plus phone⇄PC both ways are implemented and tested in Chromium, WebKit (iPhone stand-in), Firefox and an Android-Chrome profile. The state machines and every edge case are written down in [docs/state-machines.md](docs/state-machines.md). M5 is ready to deploy ([docs/deploy.md](docs/deploy.md)) but not deployed: that needs a hosting account and domain.
+M1–M4 plus phone⇄PC both ways are implemented and tested in Chromium, WebKit (iPhone stand-in), Firefox and an Android-Chrome profile. The state machines and every edge case are written down in [docs/state-machines.md](docs/state-machines.md). M5 is ready to deploy ([docs/deploy.md](docs/deploy.md)) but not deployed: that needs a hosting account and domain. Before launch, work through [docs/launch-test-plan.md](docs/launch-test-plan.md).
