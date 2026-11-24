@@ -1,6 +1,6 @@
-# Deploying PC Drop
+# Deploying QRdrop
 
-PC Drop is one small server, the signaling server plus the built web app, in one container. File bytes never pass through it, so it needs very little CPU, memory and bandwidth. A single instance comfortably handles thousands of simultaneous pairings.
+QRdrop is one small server, the signaling server plus the built web app, in one container. File bytes never pass through it, so it needs very little CPU, memory and bandwidth. A single instance comfortably handles thousands of simultaneous pairings.
 
 ## Requirements
 
@@ -11,8 +11,8 @@ PC Drop is one small server, the signaling server plus the built web app, in one
 ## Build
 
 ```bash
-docker build -t pcdrop .
-docker run -p 8080:8080 pcdrop    # http://localhost:8080
+docker build --build-arg QRDROP_SITE_URL=https://your.domain -t qrdrop .
+docker run -p 8080:8080 qrdrop    # http://localhost:8080
 ```
 
 The image is about 6 MB: a 3.7 MB static binary and the 0.5 MB web app on `distroless/static`, running as non-root.
@@ -21,29 +21,29 @@ The image is about 6 MB: a 3.7 MB static binary and the 0.5 MB web app on `distr
 
 | Variable | Production value | Why |
 | --- | --- | --- |
-| `PCDROP_ALLOWED_ORIGINS` | `https://your.domain` | Only your site may use the signaling server |
-| `PCDROP_TRUST_PROXY` | `1` | Per-IP limits use the real client address from `X-Forwarded-For` |
-| `PCDROP_HSTS` | `1` | Browsers stick to HTTPS |
-| `PCDROP_ICE_SERVERS` | default, or your own STUN | Helps devices find a direct route |
-| `PCDROP_MAX_CONNECTIONS_PER_IP` | `32` (default) | Abuse limit |
-| `PCDROP_ROOMS_PER_IP_PER_MINUTE` | `30` (default) | Abuse limit |
-| `PCDROP_ADDR` | `0.0.0.0:8080` (image default) | Listen address |
+| `QRDROP_ALLOWED_ORIGINS` | `https://your.domain` | Only your site may use the signaling server |
+| `QRDROP_TRUST_PROXY` | `1` | Per-IP limits use the real client address from `X-Forwarded-For` |
+| `QRDROP_HSTS` | `1` | Browsers stick to HTTPS |
+| `QRDROP_ICE_SERVERS` | default, or your own STUN | Helps devices find a direct route |
+| `QRDROP_MAX_CONNECTIONS_PER_IP` | `32` (default) | Abuse limit |
+| `QRDROP_ROOMS_PER_IP_PER_MINUTE` | `30` (default) | Abuse limit |
+| `QRDROP_ADDR` | `0.0.0.0:8080` (image default) | Listen address |
 
-Set `PCDROP_TRUST_PROXY=1` only behind a proxy that overwrites `X-Forwarded-For`; otherwise clients could spoof their address.
+Set `QRDROP_TRUST_PROXY=1` only behind a proxy that overwrites `X-Forwarded-For`; otherwise clients could spoof their address.
 
 ## Example: Fly.io
 
 ```toml
 # fly.toml
-app = "pcdrop"
+app = "qrdrop"
 primary_region = "syd"
 
 [build]
 
 [env]
-  PCDROP_ALLOWED_ORIGINS = "https://pcdrop.fly.dev"
-  PCDROP_TRUST_PROXY = "1"
-  PCDROP_HSTS = "1"
+  QRDROP_ALLOWED_ORIGINS = "https://qrdrop.fly.dev"
+  QRDROP_TRUST_PROXY = "1"
+  QRDROP_HSTS = "1"
 
 [http_service]
   internal_port = 8080

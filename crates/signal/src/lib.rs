@@ -1,4 +1,4 @@
-//! PC Drop signaling server.
+//! QRdrop signaling server.
 //!
 //! Introduces a PC and a phone to each other so their browsers can open a
 //! direct WebRTC connection. File bytes never pass through here; the server
@@ -43,7 +43,7 @@ pub struct Config {
     pub room_ttl: Duration,
     pub max_rooms: usize,
     /// If non-empty, WebSocket connections must come from one of these origins
-    /// (e.g. "https://pcdrop.example"), so other sites can't use this server.
+    /// (e.g. "https://qrdrop.example"), so other sites can't use this server.
     pub allowed_origins: Vec<String>,
     /// Behind a reverse proxy: take the client address from X-Forwarded-For.
     pub trust_proxy: bool,
@@ -72,26 +72,26 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Read `PCDROP_*` environment variables over the defaults.
+    /// Read `QRDROP_*` environment variables over the defaults.
     pub fn from_env() -> Result<Self, String> {
         let mut config = Config::default();
         let var = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
-        if let Some(addr) = var("PCDROP_ADDR") {
-            config.addr = addr.parse().map_err(|e| format!("PCDROP_ADDR: {e}"))?;
+        if let Some(addr) = var("QRDROP_ADDR") {
+            config.addr = addr.parse().map_err(|e| format!("QRDROP_ADDR: {e}"))?;
         } else if let Some(port) = var("PORT") {
             let port: u16 = port.parse().map_err(|e| format!("PORT: {e}"))?;
             config.addr.set_port(port);
         }
-        config.static_dir = var("PCDROP_STATIC_DIR").map(PathBuf::from);
-        if let Some(ice) = var("PCDROP_ICE_SERVERS") {
-            let value: Value = serde_json::from_str(&ice).map_err(|e| format!("PCDROP_ICE_SERVERS: {e}"))?;
+        config.static_dir = var("QRDROP_STATIC_DIR").map(PathBuf::from);
+        if let Some(ice) = var("QRDROP_ICE_SERVERS") {
+            let value: Value = serde_json::from_str(&ice).map_err(|e| format!("QRDROP_ICE_SERVERS: {e}"))?;
             if !value.is_array() {
-                return Err("PCDROP_ICE_SERVERS must be a JSON array".into());
+                return Err("QRDROP_ICE_SERVERS must be a JSON array".into());
             }
             config.ice_servers = value;
         }
-        config.public_origin = var("PCDROP_PUBLIC_ORIGIN").map(|o| o.trim_end_matches('/').to_owned());
-        if let Some(origins) = var("PCDROP_ALLOWED_ORIGINS") {
+        config.public_origin = var("QRDROP_PUBLIC_ORIGIN").map(|o| o.trim_end_matches('/').to_owned());
+        if let Some(origins) = var("QRDROP_ALLOWED_ORIGINS") {
             config.allowed_origins = origins
                 .split(',')
                 .map(|o| o.trim().trim_end_matches('/').to_owned())
@@ -99,17 +99,17 @@ impl Config {
                 .collect();
         }
         let flag = |name: &str| var(name).is_some_and(|v| matches!(v.as_str(), "1" | "true" | "yes"));
-        config.trust_proxy = flag("PCDROP_TRUST_PROXY");
-        config.hsts = flag("PCDROP_HSTS");
-        if let Some(n) = var("PCDROP_MAX_CONNECTIONS_PER_IP") {
-            config.max_connections_per_ip = n.parse().map_err(|e| format!("PCDROP_MAX_CONNECTIONS_PER_IP: {e}"))?;
+        config.trust_proxy = flag("QRDROP_TRUST_PROXY");
+        config.hsts = flag("QRDROP_HSTS");
+        if let Some(n) = var("QRDROP_MAX_CONNECTIONS_PER_IP") {
+            config.max_connections_per_ip = n.parse().map_err(|e| format!("QRDROP_MAX_CONNECTIONS_PER_IP: {e}"))?;
         }
-        if let Some(n) = var("PCDROP_ROOMS_PER_IP_PER_MINUTE") {
+        if let Some(n) = var("QRDROP_ROOMS_PER_IP_PER_MINUTE") {
             config.max_rooms_per_ip_per_minute =
-                n.parse().map_err(|e| format!("PCDROP_ROOMS_PER_IP_PER_MINUTE: {e}"))?;
+                n.parse().map_err(|e| format!("QRDROP_ROOMS_PER_IP_PER_MINUTE: {e}"))?;
         }
-        if let Some(ttl) = var("PCDROP_ROOM_TTL_SECS") {
-            config.room_ttl = Duration::from_secs(ttl.parse().map_err(|e| format!("PCDROP_ROOM_TTL_SECS: {e}"))?);
+        if let Some(ttl) = var("QRDROP_ROOM_TTL_SECS") {
+            config.room_ttl = Duration::from_secs(ttl.parse().map_err(|e| format!("QRDROP_ROOM_TTL_SECS: {e}"))?);
         }
         Ok(config)
     }
@@ -291,6 +291,10 @@ async fn security_headers(req: Request, next: Next, hsts: bool) -> Response {
             HeaderValue::from_static("max-age=31536000"),
         );
     }
+    // Pairing links are private, and the lab is a tool: keep both out of search engines.
+    if path.starts_with("/r/") || path == "/lab" {
+        h.insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow"));
+    }
     // Hashed build assets never change; everything else (the page, the download
     // service worker, the API) must always be revalidated.
     if !h.contains_key(header::CACHE_CONTROL) {
@@ -342,7 +346,7 @@ mod tests {
     #[test]
     fn lan_origin_only_replaces_loopback_hosts() {
         assert_eq!(lan_origin_for("192.168.1.5:8787"), None);
-        assert_eq!(lan_origin_for("pcdrop.example.com"), None);
+        assert_eq!(lan_origin_for("qrdrop.example.com"), None);
         if let Some(ip) = lan_ipv4() {
             assert_eq!(lan_origin_for("localhost:8787"), Some(format!("http://{ip}:8787")));
             assert_eq!(lan_origin_for("127.0.0.1:5173"), Some(format!("http://{ip}:5173")));

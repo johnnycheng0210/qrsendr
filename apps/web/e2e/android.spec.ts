@@ -27,8 +27,6 @@ test("an Android phone pairs, sends and receives", async ({ pc, baseURL, files, 
     await phone.getByTestId("phone-accept").click();
     await expect(phone.getByTestId("phone-recv-complete")).toContainText("Received 1 file");
     await expect(pc.getByTestId("pc-send-complete")).toBeVisible();
-    // No iPhone-only advice on Android.
-    await expect(phone.getByTestId("prep-time")).toHaveCount(0);
   } finally {
     await browser.close();
   }

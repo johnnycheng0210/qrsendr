@@ -98,7 +98,7 @@ export function QrScanner({ onClose }: { onClose(): void }) {
               location.assign(url.href);
               return;
             }
-            setMessage("Not a PC Drop code");
+            setMessage("Not a QRdrop code");
           }
         }
         timer = window.setTimeout(decode, 80);

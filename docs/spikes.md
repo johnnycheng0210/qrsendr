@@ -12,7 +12,7 @@ What the app does today, so the test can be run against it:
 
 - **Choose photos & videos**: `<input type="file" multiple accept="image/*,video/*">`. iOS opens the photo picker directly. When an `accept` filter is set, iOS may transcode HEIC to JPEG and compress videos. This is the thing to measure.
 - **Choose files**: `<input type="file" multiple>` with no `accept`. iOS offers Photo Library / Take Photo / Choose File. "Choose File" goes through the Files app, which hands over originals.
-- PC Drop never re-encodes. It sends exactly the bytes Safari gives it, and the file names and sizes appear on the PC's accept prompt, so the check is easy:
+- QRdrop never re-encodes. It sends exactly the bytes Safari gives it, and the file names and sizes appear on the PC's accept prompt, so the check is easy:
 
 | Route | Expected | Result (fill in) |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Consequences for shipping Safari:
 
 **Partly answered.**
 
-- WebKit ↔ Chromium (separate browser processes) connect directly with **host candidates only** (`PCDROP_ICE_SERVERS=[]`), and both pages show "connected" in about **170–210 ms** after the phone opens the link (e2e `pairing` test; the M1 target is under 3 s).
+- WebKit ↔ Chromium (separate browser processes) connect directly with **host candidates only** (`QRDROP_ICE_SERVERS=[]`), and both pages show "connected" in about **170–210 ms** after the phone opens the link (e2e `pairing` test; the M1 target is under 3 s).
 - On real devices, both browsers hide local IPs behind mDNS names (`<uuid>.local`) unless camera or microphone permission was granted. Chrome on Windows and Safari on iOS both resolve mDNS on a normal home LAN, so host-to-host should work. As a backstop the default config adds one public STUN server (`stun.l.google.com`), which gives each side a server-reflexive candidate. That helps on routers with NAT hairpinning.
 - No TURN relay is configured. Adding one needs sign-off (design rule).
 - **To verify on device:** pair an iPhone and a Windows PC on home Wi-Fi, then check `chrome://webrtc-internals` on the PC. The selected candidate pair should be `host`↔`host` (or `srflx`), never `relay`. Also try a guest network or one with client isolation and confirm the PC shows "Your network is blocking the connection" within about 15 s.
@@ -56,11 +56,11 @@ Raw `RTCDataChannel` throughput between two browser processes over loopback, wit
 - Chunk size barely matters. Throughput is bound by the browsers' SCTP stack (CPU), not by per-message overhead. 64 KiB is kept: every browser accepts it (the protocol shrinks chunks automatically if a peer advertises a smaller `max-message-size`), and it keeps resume granularity fine.
 - The full app (read file → frame → backpressure → receive → write to disk) reaches **26 MB/s (Chromium phone)** and **32 MB/s (WebKit phone)** on the same box. That's 80–95% of the raw channel, so app overhead is small.
 - Loopback has near-zero latency, and real Wi-Fi does not. A larger chunk or higher watermark might help on a high-latency link. Re-run the benchmark on device before changing anything.
-- **Design target:** a 90 MB video in under 10 s (about 9 MB/s) on home Wi-Fi. The app's own overhead clears this by a wide margin. Whether a given Wi-Fi link gets there depends on the radio. The "≥ 70% of the link" target needs an on-device measurement (iPerf baseline vs PC Drop).
+- **Design target:** a 90 MB video in under 10 s (about 9 MB/s) on home Wi-Fi. The app's own overhead clears this by a wide margin. Whether a given Wi-Fi link gets there depends on the radio. The "≥ 70% of the link" target needs an on-device measurement (iPerf baseline vs QRdrop).
 
 ## Memory (M2 criterion: flat memory for a 2 GB video)
 
-From `e2e/performance.spec.ts` (`PCDROP_PERF_MB=2048`), receiving into a folder:
+From `e2e/performance.spec.ts` (`QRDROP_PERF_MB=2048`), receiving into a folder:
 
 | Phone engine | Time | Throughput | Peak JS heap (PC / phone) | Browser RSS growth (PC / phone) |
 | --- | --- | --- | --- | --- |
@@ -73,6 +73,6 @@ The 2 GB file arrives byte-identical (verified by segment hashes). Memory stays 
 
 ```bash
 pnpm test:e2e pairing                         # connect time
-PCDROP_PERF_MB=2048 pnpm test:e2e performance # throughput + memory, 2 GB
+QRDROP_PERF_MB=2048 pnpm test:e2e performance # throughput + memory, 2 GB
 node tools/bench/dc-throughput.mjs webkit     # raw channel benchmark (run from apps/web for module resolution)
 ```

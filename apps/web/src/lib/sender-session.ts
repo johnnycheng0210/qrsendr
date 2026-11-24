@@ -230,7 +230,7 @@ export class SenderSession extends Store<SenderSnapshot> {
     window.removeEventListener("online", this.onVisibility);
     window.removeEventListener("online", this.onNetwork);
     window.removeEventListener("offline", this.onNetwork);
-    this.hub.endAll("The phone closed PC Drop");
+    this.hub.endAll("The phone closed QRdrop");
     this.hub.dispose();
     this.peer?.close();
     this.signaling?.close();

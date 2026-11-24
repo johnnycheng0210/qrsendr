@@ -29,10 +29,10 @@ export function PrivacyPage() {
         <h2>On your phone</h2>
         <p className="muted">
           Files received from your PC wait in your browser's private storage until you save them, and are cleared the next
-          time you open PC Drop.
+          time you open QRdrop.
         </p>
         <a className="btn btn-secondary btn-block" href="/">
-          Back to PC Drop
+          Back to QRdrop
         </a>
       </Card>
     </Shell>

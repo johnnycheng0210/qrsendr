@@ -18,7 +18,7 @@ test.describe("pairing", () => {
 
   test("both sides show that the connection stays on the local network", async ({ pc, phone }) => {
     await pair(pc, phone);
-    await expect(pc.getByTestId("path")).toContainText(/Same network · \d+ ms/);
+    await expect(pc.getByTestId("path")).toHaveText("Same network"); // no technical numbers
     await expect(phone.getByTestId("path")).toContainText("Same network");
   });
 
@@ -119,9 +119,9 @@ test.describe("transfer", () => {
       await pc.getByTestId("accept-download").click();
       const done = pc.getByTestId("transfer-complete");
       await expect(done).toContainText("Saved 3 files");
-      await expect(done).toContainText(/Downloads › PC Drop .* \(3 files\)\.zip/);
+      await expect(done).toContainText(/Downloads › QRdrop .* \(3 files\)\.zip/);
       await expect.poll(() => all.length).toBe(1); // exactly one download
-      expect(all[0]!.suggestedFilename()).toMatch(/^PC Drop .*\(3 files\)\.zip$/);
+      expect(all[0]!.suggestedFilename()).toMatch(/^QRdrop .*\(3 files\)\.zip$/);
       const zip = readZip(await all[0]!.path());
       expect([...zip.keys()]).toEqual(sent.map((f) => f.name));
       for (const f of sent) expect(sha256Buffer(zip.get(f.name)!), f.name).toBe(f.sha256);
@@ -148,10 +148,10 @@ test.describe("resilience", () => {
     await phone.getByTestId("pick-files").setInputFiles([video.path]);
     await pc.getByTestId("accept-folder").click();
     await expect(phone.getByTestId("send-sending")).toBeVisible();
-    await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(30 * MB);
+    await expect.poll(() => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(30 * MB);
 
-    const before = await pc.evaluate(() => (window as any).__pcdrop.progress().received as number);
-    await phone.evaluate(() => (window as any).__pcdrop.simulateDrop());
+    const before = await pc.evaluate(() => (window as any).__qrdrop.progress().received as number);
+    await phone.evaluate(() => (window as any).__qrdrop.simulateDrop());
     await expectPcTransferComplete(pc);
     await expect(phone.getByTestId("send-complete")).toBeVisible();
     expect(before).toBeLessThan(video.size);
@@ -163,8 +163,8 @@ test.describe("resilience", () => {
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([video.path]);
     await pc.getByTestId("accept-folder").click();
-    await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(20 * MB);
-    await pc.evaluate(() => (window as any).__pcdrop.simulateDrop());
+    await expect.poll(() => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(20 * MB);
+    await pc.evaluate(() => (window as any).__qrdrop.simulateDrop());
     await expectPcTransferComplete(pc);
     expectFolderMatches(await receivedFolder(pc), [video]);
   });
@@ -175,8 +175,8 @@ test.describe("resilience", () => {
     await phone.getByTestId("pick-files").setInputFiles([video.path]);
     await pc.getByTestId("accept-folder").click();
     for (const threshold of [15, 45, 80]) {
-      await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(threshold * MB);
-      await phone.evaluate(() => (window as any).__pcdrop.simulateDrop());
+      await expect.poll(() => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(threshold * MB);
+      await phone.evaluate(() => (window as any).__qrdrop.simulateDrop());
     }
     await expectPcTransferComplete(pc);
     expectFolderMatches(await receivedFolder(pc), [video]);

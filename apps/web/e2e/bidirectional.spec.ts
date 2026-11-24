@@ -7,7 +7,7 @@ const MB = 1024 * 1024;
 async function phoneReceived(phone: Page): Promise<Record<string, { size: number; sha256: string }>> {
   return phone.evaluate(async (segment) => {
     const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
-    const files: File[] = (window as any).__pcdrop.getSnapshot().received;
+    const files: File[] = (window as any).__qrdrop.getSnapshot().received;
     const out: Record<string, { size: number; sha256: string }> = {};
     for (const file of files) {
       const digests: string[] = [];
@@ -78,8 +78,8 @@ test.describe("PC → phone", () => {
     await pair(pc, phone);
     await pc.getByTestId("pc-pick").setInputFiles([big.path]);
     await phone.getByTestId("phone-accept").click();
-    await expect.poll(() => phone.evaluate(() => (window as any).__pcdrop.incomingProgress()?.done ?? 0), { timeout: 30_000 }).toBeGreaterThan(25 * MB);
-    await phone.evaluate(() => (window as any).__pcdrop.simulateDrop());
+    await expect.poll(() => phone.evaluate(() => (window as any).__qrdrop.incomingProgress()?.done ?? 0), { timeout: 30_000 }).toBeGreaterThan(25 * MB);
+    await phone.evaluate(() => (window as any).__qrdrop.simulateDrop());
     await expect(phone.getByTestId("phone-recv-complete")).toBeVisible({ timeout: 60_000 });
     expect(await phoneReceived(phone)).toEqual({ [big.name]: { size: big.size, sha256: big.sha256 } });
   });

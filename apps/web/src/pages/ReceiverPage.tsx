@@ -11,11 +11,11 @@ import { bestDownloadMode, prepareStreamDownloads, type DownloadMode } from "../
 import { canPickFolder, ensureWritable, pickFolder } from "../lib/save/folder.ts";
 import { loadRememberedFolder, rememberFolder } from "../lib/save/remembered-folder.ts";
 
-const PC_PICK = "pcdrop-pc-pick";
+const PC_PICK = "qrdrop-pc-pick";
 
 /**
  * Files dragged onto the page. Drops are always swallowed (otherwise the browser would
- * open the file and leave PC Drop) but only sent while `enabled`. Returns whether a
+ * open the file and leave QRdrop) but only sent while `enabled`. Returns whether a
  * sendable drag is over the page.
  */
 function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void): boolean {
@@ -80,7 +80,7 @@ export function ReceiverPage() {
     if (forced === "stream") void prepareStreamDownloads();
     if (canPickFolder()) void loadRememberedFolder().then((dir) => dir && setFolder((current) => current ?? dir));
     // Test hook (drives drops/progress in e2e); not part of production builds.
-    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __pcdrop?: unknown }).__pcdrop = session;
+    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __qrdrop?: unknown }).__qrdrop = session;
     const warn = (e: BeforeUnloadEvent) => {
       if (session.getSnapshot().transfer?.state === "receiving") e.preventDefault();
     };
@@ -229,7 +229,7 @@ function StartingCard() {
   }
   return (
     <Card center tone="error" testId="server-unreachable">
-      <Hero icon={<WifiOffIcon size={26} />} title="Can't reach PC Drop" sub="Check your internet connection." />
+      <Hero icon={<WifiOffIcon size={26} />} title="Can't reach QRdrop" sub="Check your internet connection." />
       <button className="btn btn-block" onClick={() => location.reload()}>
         Reload
       </button>
@@ -332,12 +332,6 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
               <button className="link" onClick={() => void onChangeFolder()}>
                 change
               </button>
-            </p>
-          )}
-          {snap.history.length > 0 && (
-            <p className="small muted" data-testid="history">
-              Received {plural(snap.history.reduce((n, h) => n + h.files, 0), "file")} ·{" "}
-              {formatBytes(snap.history.reduce((n, h) => n + h.bytes, 0))}
             </p>
           )}
         </Card>

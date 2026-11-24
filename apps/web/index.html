@@ -7,14 +7,91 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0c0c0d" media="(prefers-color-scheme: dark)" />
-    <meta name="description" content="Send photos and files between your phone and PC by scanning a QR code. Direct, private, nothing stored." />
+    <title>QRdrop: send photos from your phone to your PC, no app</title>
+    <meta
+      name="description"
+      content="Move photos, videos and files between your iPhone or Android phone and your PC by scanning a QR code. Like AirDrop for Windows. Free, no app, nothing uploaded."
+    />
+    <link rel="canonical" href="%SITE_URL%/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="QRdrop" />
+    <meta property="og:title" content="QRdrop: send photos from your phone to your PC" />
+    <meta property="og:description" content="Scan a QR code, pick your photos, done. Free, private, no app to install." />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>PC Drop</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "QRdrop",
+            "url": "%SITE_URL%/",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Windows, macOS, Linux, ChromeOS, iOS, Android",
+            "browserRequirements": "Requires a modern browser with WebRTC",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "description": "Send photos, videos and files between your phone and your computer by scanning a QR code. Files go directly between your devices."
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              { "@type": "Question", "name": "Is QRdrop like AirDrop for Windows?", "acceptedAnswer": { "@type": "Answer", "text": "It does the same job between an iPhone or Android phone and a Windows PC: nearby, wireless, and fast. AirDrop itself only works between Apple devices." } },
+              { "@type": "Question", "name": "Do I need to install an app?", "acceptedAnswer": { "@type": "Answer", "text": "No. QRdrop runs in the browser on both devices." } },
+              { "@type": "Question", "name": "Are my files uploaded anywhere?", "acceptedAnswer": { "@type": "Answer", "text": "No. Files go directly from one device to the other over your network, encrypted in transit. They never touch our servers." } },
+              { "@type": "Question", "name": "Does it work with Android?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, in Chrome on Android, as well as Safari on iPhone." } },
+              { "@type": "Question", "name": "Is there a file size limit?", "acceptedAnswer": { "@type": "Answer", "text": "No fixed limit. Large videos work, and transfers resume if Wi-Fi drops." } }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Readable without JavaScript (search engines). Removed by the app on pages other than "/". -->
+    <section id="about" class="about" aria-labelledby="about-title">
+      <h2 id="about-title">Send photos from your phone to your PC, no app needed</h2>
+      <p>
+        QRdrop moves photos, videos and files between your iPhone or Android phone and your computer. Open it on your
+        PC, scan the code with your phone's camera, and pick your files. They go straight across your Wi‑Fi.
+      </p>
+      <ol>
+        <li><strong>Open QRdrop on your PC.</strong> A QR code appears.</li>
+        <li><strong>Scan it with your phone.</strong> No app to install.</li>
+        <li><strong>Pick photos or files.</strong> Accept them on your PC.</li>
+      </ol>
+      <ul>
+        <li><strong>Private:</strong> files never touch our servers. No account, no tracking.</li>
+        <li><strong>Original quality:</strong> QRdrop never compresses your files. Big videos are fine.</li>
+        <li><strong>Both ways:</strong> send from your PC to your phone too.</li>
+        <li><strong>Any computer:</strong> Windows, Mac or Linux, in Chrome, Edge or Firefox.</li>
+      </ul>
+      <details>
+        <summary>Is it like AirDrop for Windows?</summary>
+        <p>It does the same job between an iPhone or Android phone and a PC: nearby, wireless, and fast. AirDrop itself only works between Apple devices.</p>
+      </details>
+      <details>
+        <summary>Are my files uploaded anywhere?</summary>
+        <p>No. They go directly from one device to the other over your network, encrypted in transit.</p>
+      </details>
+      <details>
+        <summary>Does it work with Android?</summary>
+        <p>Yes, in Chrome on Android, as well as Safari on iPhone.</p>
+      </details>
+      <nav aria-label="Guides">
+        <a href="/airdrop-for-windows/">AirDrop for Windows</a> ·
+        <a href="/iphone-to-pc/">iPhone to PC</a> ·
+        <a href="/android-to-pc/">Android to PC</a> ·
+        <a href="/pc-to-iphone/">PC to iPhone</a> ·
+        <a href="/privacy">Privacy</a>
+      </nav>
+      <p class="about-note">AirDrop is a trademark of Apple Inc. QRdrop is not affiliated with Apple.</p>
+    </section>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

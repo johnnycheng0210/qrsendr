@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use pcdrop_signal::{router, spawn_sweeper, AppState, Config};
+use qrdrop_server::{router, spawn_sweeper, AppState, Config};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -33,7 +33,7 @@ async fn main() {
     if let Some(dir) = &config.static_dir {
         if !dir.join("index.html").is_file() {
             eprintln!(
-                "PCDROP_STATIC_DIR={} has no index.html (build the web app first)",
+                "QRDROP_STATIC_DIR={} has no index.html (build the web app first)",
                 dir.display()
             );
             std::process::exit(2);
@@ -58,15 +58,15 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    tracing::info!("PC Drop signaling server listening on http://{addr}");
+    tracing::info!("QRdrop signaling server listening on http://{addr}");
     if state_has_site {
         let port = addr.port();
-        println!("\n  PC Drop is running.\n  On this PC, open:  http://localhost:{port}");
-        if let Some(ip) = pcdrop_signal::lan_ipv4() {
+        println!("\n  QRdrop is running.\n  On this PC, open:  http://localhost:{port}");
+        if let Some(ip) = qrdrop_server::lan_ipv4() {
             println!("  Your phone will use: http://{ip}:{port}  (same Wi-Fi)");
         }
         println!("  Press Ctrl+C to stop.\n");
-        if std::env::var_os("PCDROP_NO_BROWSER").is_none() {
+        if std::env::var_os("QRDROP_NO_BROWSER").is_none() {
             open_browser(&format!("http://localhost:{port}"));
         }
     }
@@ -79,7 +79,7 @@ async fn main() {
     .expect("server error");
 }
 
-/// On Windows, a double-clicked pcdrop.exe opens the page in the default browser.
+/// On Windows, a double-clicked qrdrop.exe opens the page in the default browser.
 #[cfg(windows)]
 fn open_browser(url: &str) {
     let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn();

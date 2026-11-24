@@ -7,10 +7,10 @@
  * sit in memory) and falls back to memory where writable OPFS files aren't
  * supported.
  */
-import type { FileEntry, FileSink, SinkFactory } from "@pc-drop/protocol";
+import type { FileEntry, FileSink, SinkFactory } from "@qrdrop/protocol";
 import { sanitizeFileName, uniqueName } from "./names.ts";
 
-const STAGING_DIR = "pcdrop-incoming";
+const STAGING_DIR = "qrdrop-incoming";
 
 async function stagingDir(transferId: string): Promise<FileSystemDirectoryHandle | null> {
   try {

@@ -23,8 +23,8 @@ function write(key: string, value: unknown): void {
   }
 }
 
-const HOST_KEY = "pcdrop:host";
-const guestKey = (roomId: string) => `pcdrop:guest:${roomId}`;
+const HOST_KEY = "qrdrop:host";
+const guestKey = (roomId: string) => `qrdrop:guest:${roomId}`;
 
 export const hostRoom = {
   load: () => read<RoomCredentials>(HOST_KEY),

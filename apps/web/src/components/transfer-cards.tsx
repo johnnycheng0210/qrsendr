@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatBytes, formatDuration, plural } from "../lib/format.ts";
+import { plural } from "../lib/format.ts";
 import { useLiveProgress } from "../lib/hooks.ts";
 import type { OutgoingView } from "../lib/transfers.ts";
 import { AlertIcon, AnimatedCheck } from "./icons.tsx";
@@ -40,7 +40,6 @@ export function OutgoingCard({ view: t, peer, progress, onCancel, onRetry, onDis
   const stuck = useElapsedSince(t.state === "interrupted") > STUCK_AFTER_MS && t.state === "interrupted";
   const rows: FileRow[] = t.files.map((f) => ({ ...f, status: t.state === "complete" ? "done" : "waiting" }));
   const count = plural(t.files.length, "file");
-  const elapsed = t.finishedAt ? (t.finishedAt - t.startedAt) / 1000 : 0;
   const testId = `${testPrefix}-${t.state}`;
 
   if (t.state === "awaiting-accept") {
@@ -73,7 +72,7 @@ export function OutgoingCard({ view: t, peer, progress, onCancel, onRetry, onDis
     return (
       <Card center testId={testId}>
         <AnimatedCheck />
-        <Hero title={`Sent ${count}`} sub={`${formatBytes(t.totalBytes)} in ${formatDuration(elapsed)}`} />
+        <Hero title={`Sent ${count}`} />
         <button className="btn btn-big" data-testid={`${testPrefix}-dismiss`} onClick={onDismiss}>
           {doneLabel}
         </button>

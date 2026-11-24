@@ -21,7 +21,7 @@ Room rules: rooms live in memory only. An unjoined room expires 10 minutes after
 
 `signal.data` (between the browsers): `{kind:"offer"|"answer", sid, sdp}`, `{kind:"candidate", sid, candidate}`, `{kind:"restart"}`. `sid` identifies one negotiation, so late candidates from an earlier attempt are dropped. The PC is always the offerer. The phone asks for a fresh offer with `restart`.
 
-## Transfer (one reliable, ordered WebRTC data channel, label `pcdrop`)
+## Transfer (one reliable, ordered WebRTC data channel, label `qrdrop`)
 
 Implemented in `packages/protocol` (pure TypeScript, unit tested).
 

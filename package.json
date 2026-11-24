@@ -1,17 +1,17 @@
 {
-  "name": "pc-drop",
+  "name": "qrdrop",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "engines": { "node": ">=20" },
   "scripts": {
-    "dev": "pnpm --filter @pc-drop/web dev",
-    "dev:server": "cargo run -p pcdrop-signal",
-    "build": "pnpm -r build && cargo build --release -p pcdrop-signal",
+    "dev": "pnpm --filter @qrdrop/web dev",
+    "dev:server": "cargo run -p qrdrop-server",
+    "build": "pnpm -r build && cargo build --release -p qrdrop-server",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:rust": "cargo test",
-    "test:e2e": "pnpm --filter @pc-drop/web e2e",
+    "test:e2e": "pnpm --filter @qrdrop/web e2e",
     "test:all": "pnpm typecheck && pnpm test && cargo test && pnpm test:e2e"
   }
 }

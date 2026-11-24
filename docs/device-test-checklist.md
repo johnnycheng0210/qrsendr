@@ -1,6 +1,6 @@
 # On-device test checklist (iPhone + Windows PC)
 
-Setup: run `dist/pcdrop-windows/pcdrop.exe` on the PC (allow it on private networks), open http://localhost:8787 in Chrome or Edge, and put both devices on the same home Wi-Fi.
+Setup: run `dist/qrdrop-windows/qrdrop.exe` on the PC (allow it on private networks), open http://localhost:8787 in Chrome or Edge, and put both devices on the same home Wi-Fi.
 
 | # | Check | Expect |
 | --- | --- | --- |

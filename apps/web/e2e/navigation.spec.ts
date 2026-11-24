@@ -86,7 +86,7 @@ test.describe("ways out: every screen has exactly one", () => {
   test("the PC says so when it can't reach the server, instead of spinning", async ({ pc }) => {
     await pc.routeWebSocket(/\/ws$/, (ws) => ws.close());
     await pc.goto("/");
-    await expect(pc.getByTestId("server-unreachable")).toContainText("Can't reach PC Drop", { timeout: 20_000 });
+    await expect(pc.getByTestId("server-unreachable")).toContainText("Can't reach QRdrop", { timeout: 20_000 });
   });
 
   test("a broken link leads back to the start", async ({ phone }) => {

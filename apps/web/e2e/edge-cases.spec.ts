@@ -5,8 +5,8 @@
 import { expect, expectPcTransferComplete, openReceiver, pair, receivedFolder, test } from "./fixtures.ts";
 
 const MB = 1024 * 1024;
-const hook = (page: import("@playwright/test").Page, fn: string) => page.evaluate((f) => (window as any).__pcdrop[f](), fn);
-const pcReceived = (pc: import("@playwright/test").Page) => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0);
+const hook = (page: import("@playwright/test").Page, fn: string) => page.evaluate((f) => (window as any).__qrdrop[f](), fn);
+const pcReceived = (pc: import("@playwright/test").Page) => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0);
 
 test("cancelling on the phone while the link is down still reaches the PC", async ({ pc, phone, files }) => {
   const video = files.create("IMG_0700.MOV", 100 * MB);

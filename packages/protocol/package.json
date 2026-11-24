@@ -1,9 +1,9 @@
 {
-  "name": "@pc-drop/protocol",
+  "name": "@qrdrop/protocol",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "PC Drop transfer protocol: framing, control messages, backpressure, sender/receiver engines. No DOM APIs.",
+  "description": "QRdrop transfer protocol: framing, control messages, backpressure, sender/receiver engines. No DOM APIs.",
   "exports": {
     ".": "./src/index.ts"
   },

@@ -1,7 +1,7 @@
 import { expect, expectPcTransferComplete, openReceiver, pair, receivedFolder, test } from "./fixtures.ts";
 
 const MB = 1024 * 1024;
-const drop = (page: import("@playwright/test").Page) => page.evaluate(() => (window as any).__pcdrop.simulateDrop());
+const drop = (page: import("@playwright/test").Page) => page.evaluate(() => (window as any).__qrdrop.simulateDrop());
 
 test.describe("losing the network", () => {
   test("the phone says it's offline, then recovers and finishes the transfer", async ({ pc, phone, files }) => {
@@ -9,7 +9,7 @@ test.describe("losing the network", () => {
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([video.path]);
     await pc.getByTestId("accept-folder").click();
-    await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(10 * MB);
+    await expect.poll(() => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(10 * MB);
 
     // Wi-Fi off: no network, and the direct link dies with it.
     await phone.context().setOffline(true);
@@ -48,7 +48,7 @@ test.describe("losing the network", () => {
   test("the phone stops spinning and explains when it can't reach the PC", async ({ pc, phone }) => {
     test.setTimeout(60_000);
     await pair(pc, phone);
-    await pc.close(); // PC Drop closed on the PC: nothing to reconnect to
+    await pc.close(); // QRdrop closed on the PC: nothing to reconnect to
     await expect(phone.getByTestId("reconnecting")).toBeVisible({ timeout: 15_000 });
     const card = phone.getByTestId("unreachable");
     await expect(card).toContainText("Can't reach your PC", { timeout: 25_000 });
@@ -109,14 +109,14 @@ test.describe("choppy network", () => {
       await pair(pc, phone);
       await phone.getByTestId("pick-files").setInputFiles([video.path]);
       await pc.getByTestId("accept-folder").click();
-      await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(15 * MB);
+      await expect.poll(() => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(15 * MB);
       const page = side === "pc" ? pc : phone;
-      const before = await pc.evaluate(() => (window as any).__pcdrop.linkStats());
+      const before = await pc.evaluate(() => (window as any).__qrdrop.linkStats());
 
-      await page.evaluate(() => (window as any).__pcdrop.simulateBlip());
+      await page.evaluate(() => (window as any).__qrdrop.simulateBlip());
       await expectPcTransferComplete(pc, 60_000);
 
-      const after = await pc.evaluate(() => (window as any).__pcdrop.linkStats());
+      const after = await pc.evaluate(() => (window as any).__qrdrop.linkStats());
       expect(after.iceRestarts).toBeGreaterThan(before.iceRestarts); // repaired with an ICE restart…
       expect(after.negotiations).toBe(before.negotiations); // …not by tearing the connection down
       expect(await receivedFolder(pc)).toEqual({ [video.name]: { size: video.size, sha256: video.sha256 } });
@@ -129,8 +129,8 @@ test.describe("choppy network", () => {
     await phone.getByTestId("pick-files").setInputFiles([video.path]);
     await pc.getByTestId("accept-folder").click();
     for (const [threshold, page] of [[10, phone], [40, pc], [70, phone]] as const) {
-      await expect.poll(() => pc.evaluate(() => (window as any).__pcdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(threshold * MB);
-      await page.evaluate(() => (window as any).__pcdrop.simulateBlip());
+      await expect.poll(() => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(threshold * MB);
+      await page.evaluate(() => (window as any).__qrdrop.simulateBlip());
     }
     await expectPcTransferComplete(pc, 90_000);
     expect(await receivedFolder(pc)).toEqual({ [video.name]: { size: video.size, sha256: video.sha256 } });

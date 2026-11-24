@@ -3,13 +3,13 @@ import type { CDPSession, Page } from "@playwright/test";
 import { expect, expectPcTransferComplete, pair, receivedFolder, test } from "./fixtures.ts";
 
 const MB = 1024 * 1024;
-/** PCDROP_PERF_MB=2048 runs the milestone's 2 GB check; the default keeps CI quick. */
-const SIZE_MB = Number(process.env.PCDROP_PERF_MB ?? 256);
+/** QRDROP_PERF_MB=2048 runs the milestone's 2 GB check; the default keeps CI quick. */
+const SIZE_MB = Number(process.env.QRDROP_PERF_MB ?? 256);
 
 /**
  * Resident memory of one test browser and all its child processes, in bytes (Linux /proc).
- * The fixtures mark each browser's root process: Chromium with a `--pcdrop-role=` switch
- * (its environ isn't readable), WebKit with PCDROP_ROLE in its environment.
+ * The fixtures mark each browser's root process: Chromium with a `--qrdrop-role=` switch
+ * (its environ isn't readable), WebKit with QRDROP_ROLE in its environment.
  */
 function browserRss(role: "pc" | "phone"): number {
   const children = new Map<number, number[]>();
@@ -24,10 +24,10 @@ function browserRss(role: "pc" | "phone"): number {
       rss.set(pid, Number(/VmRSS:\s+(\d+)/.exec(status)?.[1] ?? 0) * 1024);
       children.set(ppid, [...(children.get(ppid) ?? []), pid]);
       const cmdline = readFileSync(`/proc/${entry}/cmdline`, "latin1");
-      let marked = cmdline.includes(`--pcdrop-role=${role}`) && !cmdline.includes("--type=");
+      let marked = cmdline.includes(`--qrdrop-role=${role}`) && !cmdline.includes("--type=");
       if (!marked) {
         try {
-          marked = readFileSync(`/proc/${entry}/environ`, "latin1").includes(`PCDROP_ROLE=${role}\0`);
+          marked = readFileSync(`/proc/${entry}/environ`, "latin1").includes(`QRDROP_ROLE=${role}\0`);
         } catch {
           /* not readable */
         }

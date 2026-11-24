@@ -1,4 +1,4 @@
-/** A PC Drop pairing link, or null. Only http(s) links to `/r/<room>` are followed. */
+/** A QRdrop pairing link, or null. Only http(s) links to `/r/<room>` are followed. */
 export function pairingUrl(text: string): URL | null {
   try {
     const url = new URL(text.trim());

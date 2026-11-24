@@ -1,4 +1,4 @@
-/** A phone that opens PC Drop directly (not via a QR link): help it pair. */
+/** A phone that opens QRdrop directly (not via a QR link): help it pair. */
 import { ScanQrButton } from "../components/QrScanner.tsx";
 import { PhoneIcon } from "../components/icons.tsx";
 import { Card, Hero, Shell } from "../components/ui.tsx";

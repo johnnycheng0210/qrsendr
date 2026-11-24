@@ -177,7 +177,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@pc-drop/protocol':
+      '@qrdrop/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       jsqr:

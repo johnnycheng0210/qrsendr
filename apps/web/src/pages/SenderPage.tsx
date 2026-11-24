@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertIcon, AnimatedCheck, CloseIcon, DownloadIcon, FileIcon, PhotoIcon, UploadIcon, WifiOffIcon } from "../components/icons.tsx";
 import { OutgoingCard } from "../components/transfer-cards.tsx";
 import { Card, ConnectionPill, FileList, Hero, Progress, Shell, Spinner, type FileRow } from "../components/ui.tsx";
@@ -6,13 +6,12 @@ import { formatBytes, plural } from "../lib/format.ts";
 import { useLiveProgress, useSecondsSinceMount, useStore, useWakeLock } from "../lib/hooks.ts";
 import { canShareFiles, downloadFiles, shareFiles } from "../lib/save/stage.ts";
 import { withMediaNames } from "../lib/naming.ts";
-import { isApple } from "../lib/persist.ts";
 import { SenderSession, type SenderSnapshot } from "../lib/sender-session.ts";
 import { ScanQrButton } from "../components/QrScanner.tsx";
 import { PrivacyNote } from "../components/PrivacyNote.tsx";
 
-const MEDIA_INPUT = "pcdrop-pick-media";
-const FILES_INPUT = "pcdrop-pick-files";
+const MEDIA_INPUT = "qrdrop-pick-media";
+const FILES_INPUT = "qrdrop-pick-files";
 const MOVING = new Set(["sending", "interrupted", "finishing", "awaiting-accept", "receiving", "pending"]);
 
 export function SenderPage({ roomId }: { roomId: string }) {
@@ -25,7 +24,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
   useEffect(() => {
     void session.start();
     // Test hook (drives drops/progress in e2e); not part of production builds.
-    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __pcdrop?: unknown }).__pcdrop = session;
+    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __qrdrop?: unknown }).__qrdrop = session;
     const warn = (e: BeforeUnloadEvent) => {
       const s = session.getSnapshot();
       if (s.transfer?.state === "sending" || s.incoming?.state === "receiving" || (s.received.length > 0 && s.incoming?.state === "complete")) {
@@ -42,14 +41,8 @@ export function SenderPage({ roomId }: { roomId: string }) {
   // The file inputs live outside the conditional UI and are never unmounted. On iOS the
   // photo picker can background the page; if the input re-rendered meanwhile, the
   // selection was lost and the user had to pick again.
-  // How long iOS took between the tap and handing us the files (copying videos out of
-  // Photos, downloading them from iCloud, converting formats). Shown so routes can be compared.
-  const pickStarted = useRef<number | null>(null);
-  const [prepSeconds, setPrepSeconds] = useState<number | null>(null);
   const pick = (input: HTMLInputElement) => {
     if (!input.files?.length) return;
-    if (pickStarted.current !== null) setPrepSeconds((performance.now() - pickStarted.current) / 1000);
-    pickStarted.current = null;
     const files = Array.from(input.files);
     // Library photos/videos get readable names (Photo_2026-11-18_14-32-05.heic);
     // "Files" picks are usually documents with names the user chose, so they're kept.
@@ -108,16 +101,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
           doneLabel="Send more"
         />
       )}
-      {out && prepSeconds !== null && prepSeconds > 3 && isApple() && (
-        <details className="small muted center-text" data-testid="prep-time">
-          <summary>iPhone took {Math.round(prepSeconds)} s to prepare this</summary>
-          <p>
-            iPhone converts videos first. To skip that: Settings › Camera › Formats › <strong>Most Compatible</strong>, or send
-            from Files.
-          </p>
-        </details>
-      )}
-      {!out && !inc && snap.phase === "connected" && <Picker key="picker" onPick={() => (pickStarted.current = performance.now())} />}
+      {!out && !inc && snap.phase === "connected" && <Picker key="picker" />}
       {!out && !inc && !["connected", "reconnecting", "connecting", "joining"].includes(snap.phase) && <StatusCard key={snap.phase} snap={snap} session={session} />}
     </Shell>
   );
@@ -194,7 +178,7 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
       <Hero
         icon={<WifiOffIcon size={26} />}
         title="Can't reach your PC"
-        sub="Same Wi‑Fi? Is PC Drop still open?"
+        sub="Same Wi‑Fi? Is QRdrop still open?"
       />
       <Spinner label="Retrying…" />
       <ScanQrButton primary={false} />
@@ -207,15 +191,15 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
  * Native <label for> opens the file picker on the first tap on iOS; a JS
  * `input.click()` from a button is less reliable there.
  */
-function Picker({ onPick }: { onPick(): void }) {
+function Picker() {
   return (
     <Card center testId="picker">
       <Hero title="Send to PC" />
       <div className="actions single">
-        <label htmlFor={MEDIA_INPUT} className="btn btn-big" role="button" onClick={onPick}>
+        <label htmlFor={MEDIA_INPUT} className="btn btn-big" role="button">
           <PhotoIcon size={20} /> Photos & videos
         </label>
-        <label htmlFor={FILES_INPUT} className="btn btn-secondary btn-big" role="button" onClick={onPick}>
+        <label htmlFor={FILES_INPUT} className="btn btn-secondary btn-big" role="button">
           <FileIcon size={20} /> Files
         </label>
       </div>

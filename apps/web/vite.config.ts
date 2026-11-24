@@ -1,12 +1,27 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { resolve } from "node:path";
+import { defineConfig, type Plugin } from "vite";
+import { generateSeo } from "./seo/build.ts";
+
+/** After a production build: landing pages, sitemap, robots, and the site URL in index.html. */
+function seo(): Plugin {
+  return {
+    name: "qrdrop-seo",
+    apply: "build",
+    closeBundle() {
+      const site = process.env.QRDROP_SITE_URL;
+      if (!site) this.warn("QRDROP_SITE_URL is not set: canonical links and the sitemap use http://localhost:8787");
+      generateSeo(resolve(import.meta.dirname, "dist"), site ?? "http://localhost:8787");
+    },
+  };
+}
 
 // In development the Rust signaling server runs separately (`pnpm dev:server`, port 8787);
 // Vite proxies the WebSocket and config endpoint to it so the page stays same-origin.
-const signal = process.env.PCDROP_SIGNAL_URL ?? "http://127.0.0.1:8787";
+const signal = process.env.QRDROP_SIGNAL_URL ?? "http://127.0.0.1:8787";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), seo()],
   server: {
     host: true,
     proxy: {

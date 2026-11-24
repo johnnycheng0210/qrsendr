@@ -1,5 +1,5 @@
 {
-  "name": "@pc-drop/web",
+  "name": "@qrdrop/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@pc-drop/protocol": "workspace:*",
+    "@qrdrop/protocol": "workspace:*",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

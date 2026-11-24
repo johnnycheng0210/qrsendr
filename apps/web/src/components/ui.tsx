@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
-import { formatBytes, formatDuration, formatRate } from "../lib/format.ts";
+import { formatBytes, formatDuration } from "../lib/format.ts";
 import type { LiveProgress } from "../lib/hooks.ts";
 import type { PathInfo } from "../lib/peer.ts";
 import { fileIconFor } from "./icons.tsx";
@@ -11,7 +11,7 @@ export function Shell({ children, status, action }: { children: ReactNode; statu
       <header className="top">
         <span className="brand">
           <img src="/icon.svg" alt="" width={22} height={22} />
-          PC Drop
+          QRdrop
         </span>
         {action}
       </header>
@@ -76,7 +76,6 @@ export function ConnectionPill({ label, path, busy }: { label: string; path?: Pa
       {route && (
         <span className="pill-meta" data-testid="path">
           {route}
-          {path?.rttMs != null && ` · ${path.rttMs < 1 ? "<1" : path.rttMs} ms`}
         </span>
       )}
     </span>
@@ -99,7 +98,7 @@ export function QrCode({ value }: { value: string }) {
       key={value}
       className="qr"
       role="img"
-      aria-label="QR code to open PC Drop on your phone"
+      aria-label="QR code to open QRdrop on your phone"
       data-testid="qr"
       // SVG markup produced locally by the qrcode library from our own URL.
       dangerouslySetInnerHTML={{ __html: svg }}
@@ -121,17 +120,7 @@ export function Progress({ progress, total, paused }: { progress: LiveProgress |
         <div className="bar-fill" style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
       <div className="stats" data-testid="progress-stats">
-        <span>
-          {formatBytes(done)} of {formatBytes(total)}
-        </span>
-        {paused ? (
-          <span>Paused</span>
-        ) : (
-          <span>
-            {progress && progress.rate > 0 && `${formatRate(progress.rate)}`}
-            {progress && !Number.isNaN(progress.eta) && progress.rate > 0 ? ` · ${formatDuration(progress.eta)} left` : ""}
-          </span>
-        )}
+        <span>{paused ? "Paused" : progress && progress.rate > 0 && !Number.isNaN(progress.eta) ? `About ${formatDuration(progress.eta)} left` : ""}</span>
       </div>
     </div>
   );

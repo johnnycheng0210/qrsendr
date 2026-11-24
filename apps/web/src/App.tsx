@@ -6,8 +6,17 @@ import { deviceName } from "./lib/persist.ts";
 import { PhoneHome } from "./pages/PhoneHome.tsx";
 import { route } from "./route.ts";
 
+const TITLES: Record<string, string> = {
+  privacy: "Privacy · QRdrop",
+  lab: "Picker lab · QRdrop",
+  sender: "QRdrop",
+  "not-found": "QRdrop",
+};
+
 export function App() {
   const r = route(location.pathname);
+  const title = TITLES[r.page];
+  if (title) document.title = title;
   if ((r.page === "receiver" || r.page === "sender") && typeof window.RTCPeerConnection !== "function") return <Unsupported />;
   if (r.page === "receiver") {
     // A phone opening the site itself (not a QR link) wants to send: help it scan.

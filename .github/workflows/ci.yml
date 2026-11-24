@@ -23,7 +23,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-      - run: pnpm --filter @pc-drop/web exec playwright install --with-deps chromium webkit firefox
+      - run: pnpm --filter @qrdrop/web exec playwright install --with-deps chromium webkit firefox
       - run: pnpm test:e2e
         env:
           CI: "1"

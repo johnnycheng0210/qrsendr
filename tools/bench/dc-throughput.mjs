@@ -13,7 +13,7 @@ await rx.goto("about:blank");
 await tx.goto("about:blank");
 
 async function run(chunk, high, low) {
-  // Offer from rx (PC is the offerer in PC Drop).
+  // Offer from rx (PC is the offerer in QRdrop).
   const offer = await rx.evaluate(async () => {
     window.pc = new RTCPeerConnection();
     window.dc = pc.createDataChannel("b", { ordered: true });

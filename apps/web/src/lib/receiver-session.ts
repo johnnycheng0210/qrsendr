@@ -195,7 +195,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
               }
               break;
             case "error":
-              console.warn("[pcdrop] signaling:", msg.code, msg.message);
+              console.warn("[qrdrop] signaling:", msg.code, msg.message);
               break;
             default:
               break;
@@ -305,7 +305,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
     this.disposed = true;
     this.clearAwayTimer();
     this.stopPathWatch?.();
-    this.hub.endAll("The PC closed PC Drop");
+    this.hub.endAll("The PC closed QRdrop");
     this.hub.dispose();
     this.peer?.close();
     this.signaling?.close();

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use pcdrop_signal::{router, AppState, Config};
+use qrdrop_server::{router, AppState, Config};
 use serde_json::{json, Value};
 use tokio::net::TcpStream;
 use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
@@ -263,7 +263,7 @@ async fn serves_client_config_and_health() {
 
 #[tokio::test]
 async fn serves_the_spa_with_fallback_to_index() {
-    let dir = std::env::temp_dir().join(format!("pcdrop-static-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("qrdrop-static-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("assets")).unwrap();
     std::fs::write(dir.join("index.html"), "<!doctype html>INDEX").unwrap();
     std::fs::write(dir.join("assets/app.js"), "console.log(1)").unwrap();
@@ -327,7 +327,7 @@ async fn only_the_host_may_reopen() {
 
 #[tokio::test]
 async fn sends_security_and_cache_headers() {
-    let dir = std::env::temp_dir().join(format!("pcdrop-headers-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("qrdrop-headers-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("assets")).unwrap();
     std::fs::write(dir.join("index.html"), "<!doctype html>INDEX").unwrap();
     std::fs::write(dir.join("assets/app-abc123.js"), "x").unwrap();
@@ -343,6 +343,11 @@ async fn sends_security_and_cache_headers() {
     assert!(page.contains("permissions-policy: camera=(self)"));
     assert!(page.contains("strict-transport-security: max-age=31536000"));
     assert!(page.contains("cache-control: no-cache"));
+    assert!(!page.contains("x-robots-tag"), "the home page must stay indexable");
+    let pairing = http_get(&addr, "/r/0123456789abcdef0123456789abcdef")
+        .await
+        .to_lowercase();
+    assert!(pairing.contains("x-robots-tag: noindex"), "{pairing}");
     let asset = http_get(&addr, "/assets/app-abc123.js").await.to_lowercase();
     assert!(
         asset.contains("cache-control: public, max-age=31536000, immutable"),
@@ -354,7 +359,7 @@ async fn sends_security_and_cache_headers() {
 #[tokio::test]
 async fn rejects_websockets_from_other_origins_when_configured() {
     let (addr, _) = start(Config {
-        allowed_origins: vec!["https://pcdrop.example".into()],
+        allowed_origins: vec!["https://qrdrop.example".into()],
         ..Config::default()
     })
     .await;
@@ -365,7 +370,7 @@ async fn rejects_websockets_from_other_origins_when_configured() {
     assert!(connect_async(bad).await.is_err(), "foreign origin must be refused");
     let mut good = format!("ws://{addr}/ws").into_client_request().unwrap();
     good.headers_mut()
-        .insert("origin", "https://pcdrop.example".parse().unwrap());
+        .insert("origin", "https://qrdrop.example".parse().unwrap());
     assert!(connect_async(good).await.is_ok());
 }
 

@@ -1,5 +1,5 @@
 [package]
-name = "pcdrop-signal"
+name = "qrdrop-server"
 version = "0.1.0"
 edition = "2021"
 
