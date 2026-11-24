@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertIcon, AnimatedCheck, CloseIcon, QrIcon, DownloadIcon, FolderIcon, PhoneIcon, UploadIcon, WifiOffIcon } from "../components/icons.tsx";
 import { OutgoingCard } from "../components/transfer-cards.tsx";
 import { PrivacyNote } from "../components/PrivacyNote.tsx";
+import { HotspotTip } from "../components/HotspotTip.tsx";
 import { Card, ConnectionPill, FileList, Hero, Progress, QrCode, Shell, Spinner, type FileRow } from "../components/ui.tsx";
 import { formatBytes, plural } from "../lib/format.ts";
 import { useLiveProgress, useSecondsSinceMount, useStore } from "../lib/hooks.ts";
@@ -345,8 +346,9 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
           <Hero
             icon={<WifiOffIcon size={26} />}
             title="Network is blocking the connection"
-            sub="Guest Wi‑Fi often does this. Try home Wi‑Fi or a hotspot."
+            sub="Guest and public Wi‑Fi often keep devices apart."
           />
+          <HotspotTip side="pc" />
           <button className="btn btn-block" onClick={() => session.retryConnection()}>
             Try again
           </button>

@@ -208,6 +208,8 @@ test.describe("resilience", () => {
     await phone.goto(url);
     await expect(pc.getByTestId("blocked")).toBeVisible({ timeout: 30_000 });
     await expect(pc.getByTestId("blocked")).toContainText("blocking the connection");
+    await expect(pc.getByTestId("hotspot-tip")).toContainText("Connect this PC");
+    await expect(phone.getByTestId("hotspot-tip")).toContainText("Connect your PC", { timeout: 30_000 });
   });
 });
 

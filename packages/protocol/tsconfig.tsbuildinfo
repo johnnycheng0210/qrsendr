@@ -1,0 +1,1 @@
+{"version":"7.0.2","root":["./src/channel.ts","./src/constants.ts","./src/errors.ts","./src/framing.ts","./src/index.ts","./src/messages.ts","./src/receiver.ts","./src/router.ts","./src/sender.ts"],"packageJsons":["./package.json"]}

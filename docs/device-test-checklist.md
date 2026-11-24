@@ -15,6 +15,7 @@ Setup: run `dist/qrdrop-windows/qrdrop.exe` on the PC (allow it on private netwo
 | 9 | Cancel on the phone mid-transfer | PC shows "Cancelled by sender". No partial file is left in the folder |
 | 10 | Leave the PC page open for over 10 minutes without scanning | The QR code changes by itself, and the old one no longer works |
 | 11 | Guest Wi-Fi / client isolation (if available) | Both sides show "Your network is blocking the connection" within about 15 s |
+| 11b | Same as #11, then follow the hotspot tip: phone hotspot on, PC joins it, Try again | Connects. Pill says "Same network". Note whether the phone's mobile-data counter grows by roughly the file size (it shouldn't) |
 | 12 | `chrome://webrtc-internals` on the PC during a transfer | Selected candidate pair is `host` or `srflx`, not `relay` (spike Q2) |
 
 Record results in [spikes.md](spikes.md).

@@ -9,6 +9,7 @@ import { withMediaNames } from "../lib/naming.ts";
 import { SenderSession, type SenderSnapshot } from "../lib/sender-session.ts";
 import { ScanQrButton } from "../components/QrScanner.tsx";
 import { PrivacyNote } from "../components/PrivacyNote.tsx";
+import { HotspotTip } from "../components/HotspotTip.tsx";
 
 const MEDIA_INPUT = "qrdrop-pick-media";
 const FILES_INPUT = "qrdrop-pick-files";
@@ -125,8 +126,9 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
           <Hero
             icon={<WifiOffIcon size={26} />}
             title="Network is blocking the connection"
-            sub="Use the same Wi‑Fi on both, not a guest network."
+            sub="Guest and public Wi‑Fi often keep devices apart."
           />
+          <HotspotTip side="phone" />
           <button className="btn btn-block" onClick={() => session.retryConnection()}>
             Try again
           </button>
