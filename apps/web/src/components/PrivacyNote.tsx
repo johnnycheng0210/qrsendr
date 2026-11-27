@@ -2,7 +2,8 @@
 export function PrivacyNote() {
   return (
     <p className="privacy-note small muted" data-testid="privacy-note">
-      <LockIcon /> Files go straight between your devices, never through a server.{" "}
+      <LockIcon /> Files go straight between your devices, never through a server.
+      <br />
       <a className="link" href="/privacy">
         Privacy
       </a>
