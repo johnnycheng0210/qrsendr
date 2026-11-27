@@ -58,6 +58,10 @@ primary_region = "syd"
 
 `fly launch --no-deploy`, then `fly deploy`. Use a custom domain with `fly certs add`.
 
+## Check the deploy
+
+`pnpm --filter @qrdrop/web smoke https://your.domain` checks headers, HTTPS, search setup and the origin lock, then pairs two browsers through the live site and sends files both ways. Run it after every deploy.
+
 ## Privacy in operation
 
 The privacy page promises the server never logs pairing codes or addresses, and the server doesn't. Keep it that way at the platform level too: don't enable request or access logging for `/ws` or `/r/*` paths, or keep it short-lived.
