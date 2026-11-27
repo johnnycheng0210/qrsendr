@@ -35,6 +35,10 @@ test.describe("search", () => {
     // In the app: shown under the PC's QR code, gone on pairing and privacy pages.
     await pc.goto("/");
     await expect(pc.locator("#about")).toBeVisible();
+    // Collapsed behind one quiet button so the app stays clean; opens on click.
+    await expect(pc.locator("#about h2")).toBeHidden();
+    await pc.getByText("About QRdrop & FAQ").click();
+    await expect(pc.locator("#about h2")).toBeVisible();
     await phone.goto(`/r/${"0".repeat(32)}`);
     await expect(phone.locator("#about")).toHaveCount(0);
     await phone.goto("/privacy");

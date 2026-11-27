@@ -44,3 +44,15 @@ describe("RateMeter", () => {
     expect(before).toBeGreaterThan(0);
   });
 });
+
+describe("RateMeter stalls", () => {
+  it("drops to 0 when no bytes arrive for 2 s, then restarts from the new rate", () => {
+    const m = new RateMeter(0.3, 2000);
+    m.sample(0, 0);
+    expect(m.sample(1000, 10_000_000)).toBeCloseTo(10_000_000);
+    expect(m.sample(2000, 10_000_000)).toBeGreaterThan(0); // brief pause: keep the estimate
+    expect(m.sample(3500, 10_000_000)).toBe(0); // stalled
+    expect(m.sample(4500, 15_000_000)).toBeCloseTo(5_000_000); // fresh, not a decayed average
+  });
+});
+

@@ -37,22 +37,36 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 export class RateMeter {
   private lastTime: number | null = null;
   private lastBytes = 0;
+  private lastMoved = 0;
   private rate = 0;
 
-  constructor(private readonly smoothing = 0.3) {}
+  /** `stallMs`: no new bytes for this long means "stalled": rate 0, so no time estimate. */
+  constructor(
+    private readonly smoothing = 0.3,
+    private readonly stallMs = 2000,
+  ) {}
 
   sample(timeMs: number, bytes: number): number {
     if (this.lastTime === null || bytes < this.lastBytes) {
       this.lastTime = timeMs;
       this.lastBytes = bytes;
+      this.lastMoved = timeMs;
       return this.rate;
     }
     const dt = (timeMs - this.lastTime) / 1000;
     if (dt <= 0) return this.rate;
+    if (bytes === this.lastBytes) {
+      // Waiting (link down, phone locked): don't let the average decay towards a
+      // tiny rate and a huge "time left". Start fresh once bytes move again.
+      if (timeMs - this.lastMoved >= this.stallMs) this.rate = 0;
+      this.lastTime = timeMs;
+      return this.rate;
+    }
     const instant = (bytes - this.lastBytes) / dt;
     this.rate = this.rate === 0 ? instant : this.rate + this.smoothing * (instant - this.rate);
     this.lastTime = timeMs;
     this.lastBytes = bytes;
+    this.lastMoved = timeMs;
     return this.rate;
   }
 }

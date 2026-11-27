@@ -54,7 +54,9 @@
   <body>
     <div id="root"></div>
     <!-- Readable without JavaScript (search engines). Removed by the app on pages other than "/". -->
-    <section id="about" class="about" aria-labelledby="about-title">
+    <section id="about" class="about">
+      <details class="about-more">
+      <summary>About QRdrop &amp; FAQ</summary>
       <h2 id="about-title">Send photos from your phone to your PC, no app needed</h2>
       <p>
         QRdrop moves photos, videos and files between your iPhone or Android phone and your computer. Open it on your
@@ -91,6 +93,7 @@
         <a href="/privacy">Privacy</a>
       </nav>
       <p class="about-note">AirDrop is a trademark of Apple Inc. QRdrop is not affiliated with Apple.</p>
+      </details>
     </section>
     <script type="module" src="/src/main.tsx"></script>
   </body>

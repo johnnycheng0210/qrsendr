@@ -120,10 +120,17 @@ export function Progress({ progress, total, paused }: { progress: LiveProgress |
         <div className="bar-fill" style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
       <div className="stats" data-testid="progress-stats">
-        <span>{paused ? "Paused" : progress && progress.rate > 0 && !Number.isNaN(progress.eta) ? `About ${formatDuration(progress.eta)} left` : ""}</span>
+        <span>{paused ? "Paused" : timeLeft(progress)}</span>
       </div>
     </div>
   );
+}
+
+/** Only a believable estimate: none while stalled or for absurd values. */
+const MAX_ETA_S = 24 * 3600;
+export function timeLeft(p: LiveProgress | null): string {
+  if (!p || !(p.rate > 0) || !Number.isFinite(p.eta) || p.eta > MAX_ETA_S) return "";
+  return `About ${formatDuration(p.eta)} left`;
 }
 
 export interface FileRow {
