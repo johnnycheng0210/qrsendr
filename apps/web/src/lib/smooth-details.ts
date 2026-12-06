@@ -2,6 +2,8 @@
  * Smooth open/close (height + fade) for the static home-page footer: the FAQ
  * panel behind its button, and each <details> question inside it.
  * Respects Reduce Motion; without JavaScript the content is simply in the page.
+ * Heights use offsetHeight/scrollHeight (layout units), so they stay right under the
+ * desktop `zoom` in styles.css (getBoundingClientRect would include the zoom).
  */
 const OPEN = { duration: 320, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
 const CLOSE = { duration: 200, easing: "cubic-bezier(0.4, 0, 1, 1)" };
@@ -34,7 +36,7 @@ export function smoothDetails(details: HTMLDetailsElement): void {
     if (reduced()) return;
     event.preventDefault();
     const closing = details.open && !details.hasAttribute("data-closing");
-    const from = details.open ? body.getBoundingClientRect().height : 0;
+    const from = details.open ? body.offsetHeight : 0;
     anim?.cancel();
     if (closing) {
       details.setAttribute("data-closing", "");
@@ -55,7 +57,7 @@ export function disclosure(button: HTMLButtonElement, panel: HTMLElement): void 
   let anim: Animation | null = null;
   button.addEventListener("click", () => {
     const open = button.getAttribute("aria-expanded") !== "true";
-    const from = panel.hidden ? 0 : panel.getBoundingClientRect().height;
+    const from = panel.hidden ? 0 : panel.offsetHeight;
     anim?.cancel();
     button.setAttribute("aria-expanded", String(open));
     if (open) {
