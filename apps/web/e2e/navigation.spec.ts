@@ -32,15 +32,14 @@ function qrVideo(text: string, path: string, W = 640, H = 480, qrPx = 400): void
 }
 
 test.describe("ways out: every screen has exactly one", () => {
-  test("phone, reconnecting: the header's Disconnect ends it and offers the scanner", async ({ pc, phone }) => {
+  test("phone, reconnecting: the header's Disconnect goes back to the start screen and its scanner", async ({ pc, phone }) => {
     await pair(pc, phone);
     await pc.close(); // nothing to reconnect to
     await expect(phone.getByTestId("reconnecting")).toBeVisible();
     await expect(phone.getByTestId("cancel-connecting")).toHaveCount(0); // no duplicate in the card
     await phone.getByTestId("disconnect").click();
-    const ended = phone.getByTestId("ended");
-    await expect(ended).toContainText("Disconnected");
-    await expect(ended.getByTestId("scan-qr")).toBeVisible();
+    await expect(phone).toHaveURL(/\/$/);
+    await expect(phone.getByTestId("phone-home").getByTestId("scan-qr")).toBeVisible();
   });
 
   test("phone, connecting (before pairing): the card's Cancel ends it", async ({ pc, phone }) => {
@@ -50,7 +49,7 @@ test.describe("ways out: every screen has exactly one", () => {
     await phone.goto(await openReceiver(pc));
     await expect(phone.getByTestId("disconnect")).toHaveCount(0);
     await phone.getByTestId("cancel-connecting").click();
-    await expect(phone.getByTestId("ended")).toBeVisible();
+    await expect(phone.getByTestId("phone-home")).toBeVisible();
   });
 
   test("PC, phone gone: the header's Disconnect goes back to a fresh code", async ({ pc, phone }) => {
@@ -143,4 +142,40 @@ test.describe("phone start page and scanner", () => {
       }
     });
   }
+});
+
+test.describe("your own actions don't leave error screens behind", () => {
+  test("declining on the PC goes straight back to Ready; the phone hears it calmly", async ({ pc, phone, files }) => {
+    await pair(pc, phone);
+    await phone.getByTestId("pick-files").setInputFiles([files.create("a.jpg", 1000).path]);
+    await pc.getByTestId("decline").click();
+    await expect(pc.getByTestId("idle")).toBeVisible();
+    await expect(pc.getByTestId("transfer-rejected")).toHaveCount(0);
+    const card = phone.getByTestId("send-rejected");
+    await expect(card).toContainText("PC declined");
+    await expect(card).toHaveClass(/card-info/);
+  });
+
+  test("received files aren't thrown away by accident", async ({ pc, phone, files }) => {
+    await pair(pc, phone);
+    await pc.getByTestId("pc-pick").setInputFiles([files.create("doc.pdf", 1000).path]);
+    await phone.getByTestId("phone-accept").click();
+    await expect(phone.getByTestId("phone-recv-complete")).toBeVisible();
+    phone.once("dialog", (d) => void d.dismiss()); // "Discard without saving?" → No
+    await phone.getByTestId("phone-recv-done").click();
+    await expect(phone.getByTestId("phone-recv-complete")).toBeVisible();
+    phone.once("dialog", (d) => void d.accept());
+    await phone.getByTestId("phone-recv-done").click();
+    await expect(phone.getByTestId("picker")).toBeVisible();
+  });
+
+  test("Privacy from a session comes back to the same session", async ({ pc, phone }) => {
+    await pair(pc, phone);
+    const session = phone.url();
+    await phone.getByTestId("privacy-note").getByRole("link", { name: "Privacy" }).click();
+    await expect(phone.getByTestId("privacy")).toBeVisible();
+    await phone.getByRole("link", { name: "Back to QRdrop" }).click();
+    await expect(phone).toHaveURL(session);
+    await expect(phone.getByTestId("picker")).toBeVisible();
+  });
 });

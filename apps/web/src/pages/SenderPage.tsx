@@ -53,12 +53,15 @@ export function SenderPage({ roomId }: { roomId: string }) {
 
   const paired = snap.phase === "connected" || snap.phase === "reconnecting";
 
-  // One way out while paired: Disconnect (asks first if a transfer is running).
+  // One way out while paired: Disconnect (asks first if a transfer is running). Leaving
+  // goes back to the start screen, where "Scan QR code" pairs again.
   const disconnect = () => {
     const busy = MOVING.has(out?.state ?? "") || MOVING.has(inc?.state ?? "");
     if (busy && !window.confirm("Stop the transfer and disconnect from your PC?")) return;
-    session.disconnect();
+    leave(session);
   };
+  // Blocked or ended: that screen wins over leftover transfer cards.
+  const linkless = snap.phase === "blocked" || snap.phase === "ended";
 
   return (
     <Shell
@@ -85,8 +88,8 @@ export function SenderPage({ roomId }: { roomId: string }) {
       {(snap.phase === "reconnecting" || snap.phase === "connecting" || snap.phase === "joining") && (
         <ReconnectCard key={`${snap.phase}-${snap.offline}`} snap={snap} session={session} />
       )}
-      {inc && <IncomingCard key={`${inc.manifest.transferId}-${inc.state}`} snap={snap} session={session} />}
-      {out && (
+      {!linkless && inc && <IncomingCard key={`${inc.manifest.transferId}-${inc.state}`} snap={snap} session={session} />}
+      {!linkless && out && (
         <OutgoingCard
           key={`${out.transferId}-${out.state}`}
           view={out}
@@ -103,9 +106,15 @@ export function SenderPage({ roomId }: { roomId: string }) {
         />
       )}
       {!out && !inc && snap.phase === "connected" && <Picker key="picker" />}
-      {!out && !inc && !["connected", "reconnecting", "connecting", "joining"].includes(snap.phase) && <StatusCard key={snap.phase} snap={snap} session={session} />}
+      {linkless && <StatusCard key={snap.phase} snap={snap} session={session} />}
     </Shell>
   );
+}
+
+/** Disconnect and go back to the start screen (Scan QR code). */
+function leave(session: SenderSession): void {
+  session.disconnect();
+  location.assign("/");
 }
 
 function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSession }) {
@@ -132,15 +141,21 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
           <button className="btn btn-block" onClick={() => session.retryConnection()}>
             Try again
           </button>
+          <button className="btn btn-quiet btn-block" data-testid="cancel-blocked" onClick={() => leave(session)}>
+            Cancel
+          </button>
         </Card>
       );
-    case "ended":
+    case "ended": {
+      // The PC disconnecting on purpose is a normal ending; a dead or used link is an error.
+      const byPc = snap.error === "Disconnected by the PC";
       return (
-        <Card center tone="error" testId="ended">
-          <Hero icon={<AlertIcon size={26} />} title={snap.error ?? "This link no longer works."} />
+        <Card center tone={byPc ? "info" : "error"} testId="ended">
+          <Hero icon={<AlertIcon size={26} />} title={snap.error ?? "This link no longer works."} sub="Scan the code on your PC to connect again." />
           <ScanQrButton />
         </Card>
       );
+    }
   }
 }
 
@@ -150,7 +165,7 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
   // Before pairing there's no header Disconnect, so the card offers the way out.
   const stop =
     snap.phase === "reconnecting" ? null : (
-      <button className="btn btn-quiet btn-block" data-testid="cancel-connecting" onClick={() => session.disconnect()}>
+      <button className="btn btn-quiet btn-block" data-testid="cancel-connecting" onClick={() => leave(session)}>
         Cancel
       </button>
     );
@@ -171,6 +186,7 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
     ) : (
       <Card center tone="warn" testId="reconnecting">
         <Spinner label="Reconnecting…" />
+        <p className="small muted">Usually takes a few seconds. Transfers pick up where they left off.</p>
         {stop}
       </Card>
     );
@@ -216,6 +232,7 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
   const receiving = t.state === "receiving";
   const live = useLiveProgress(() => session.incomingProgress(), receiving);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const total = t.manifest.files.reduce((n, f) => n + f.size, 0);
   const count = plural(t.manifest.files.length, "file");
@@ -271,6 +288,7 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
       try {
         if (share) await shareFiles(files);
         else downloadFiles(files);
+        setSaved(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -285,7 +303,15 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
           <button className="btn btn-big" data-testid="phone-save" disabled={saving} onClick={() => void save()}>
             {share ? <UploadIcon size={20} /> : <DownloadIcon size={20} />} {share ? "Save to Photos or Files" : "Download"}
           </button>
-          <button className="btn btn-quiet btn-block" data-testid="phone-recv-done" onClick={() => session.dismissIncoming()}>
+          <button
+            className="btn btn-quiet btn-block"
+            data-testid="phone-recv-done"
+            onClick={() => {
+              // Received files live only in this page until saved: don't drop them by accident.
+              if (!saved && !window.confirm(`Discard ${files.length === 1 ? "this file" : "these files"} without saving?`)) return;
+              session.dismissIncoming();
+            }}
+          >
             Done
           </button>
         </div>
@@ -294,10 +320,11 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
     );
   }
 
+  const cancelled = t.state === "rejected" && /^Cancelled/.test(t.detail ?? "");
   return (
-    <Card center tone="error" testId={`phone-recv-${t.state}`}>
-      <Hero icon={<AlertIcon size={26} />} title="Stopped" sub={t.detail} />
-      <button className="btn btn-block" onClick={() => session.dismissIncoming()}>
+    <Card center tone={cancelled ? "info" : "error"} testId={`phone-recv-${t.state}`}>
+      <Hero icon={<AlertIcon size={26} />} title={cancelled ? "Cancelled on your PC" : "Stopped"} sub={cancelled ? undefined : t.detail} />
+      <button className={`btn btn-block${cancelled ? " btn-secondary" : ""}`} onClick={() => session.dismissIncoming()}>
         OK
       </button>
     </Card>

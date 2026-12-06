@@ -9,10 +9,14 @@ export function Shell({ children, status, action }: { children: ReactNode; statu
   return (
     <div className="shell">
       <header className="top">
-        <span className="brand">
-          <img src="/icon.svg" alt="" width={22} height={22} />
-          QRdrop
-        </span>
+        <div className="brand">
+          <img src="/icon.svg" alt="" width={28} height={28} />
+          <div className="brand-text">
+            <span className="brand-name">QRdrop</span>
+            {/* First impressions only: once paired, the header holds the Disconnect controls. */}
+            {!action && <span className="tagline">Seamlessly move photos between devices.</span>}
+          </div>
+        </div>
         {action}
       </header>
       <main>
@@ -25,7 +29,8 @@ export function Shell({ children, status, action }: { children: ReactNode; statu
 
 interface CardProps {
   children: ReactNode;
-  tone?: "error" | "warn";
+  /** error: something went wrong. warn: waiting on the network. info: a normal ending (declined, cancelled by the other device). */
+  tone?: "error" | "warn" | "info";
   testId?: string;
   center?: boolean;
 }

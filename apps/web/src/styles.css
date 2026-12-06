@@ -63,7 +63,11 @@ code { word-break: break-all; font-size: 0.85em; }
 .shell { max-width: 520px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 40px; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 20px; }
 .status-row { display: flex; justify-content: center; }
-.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -0.01em; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand img { flex: none; border-radius: 8px; }
+.brand-text { display: grid; line-height: 1.25; min-width: 0; }
+.brand-name { font-weight: 650; letter-spacing: -0.01em; }
+.tagline { font-size: 0.8rem; color: var(--muted); }
 main { display: grid; gap: 14px; }
 
 .card {
@@ -78,6 +82,7 @@ main { display: grid; gap: 14px; }
 .card.center { justify-items: center; text-align: center; }
 .card-error { border-color: color-mix(in srgb, var(--bad) 25%, var(--line)); }
 .card-warn { border-color: color-mix(in srgb, var(--warn) 30%, var(--line)); }
+.card-info .hero-icon { background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); }
 @keyframes enter { from { opacity: 0; transform: translateY(8px) scale(0.99); } }
 
 .hero { display: grid; gap: 6px; justify-items: inherit; }
@@ -229,24 +234,19 @@ details[open] code { display: block; margin-top: 8px; color: var(--text); }
 .scanner-zoom { width: 44px; height: 44px; border-radius: 50%; font: inherit; font-weight: 650; font-size: 0.9rem; }
 .scanner-status { margin: 0; padding: 10px 16px; border-radius: 999px; color: #fff; background: rgb(0 0 0 / 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 0.95rem; text-align: center; }
 
-/* ---- home page "about" (static, in index.html) --------------------------- */
-.about { max-width: 520px; margin: 8px auto 48px; padding: 0 16px; color: var(--muted); font-size: 0.92rem; line-height: 1.6; }
-.about h2 { color: var(--text); font-size: 1.05rem; margin: 0 0 8px; }
-.about ol, .about ul { padding-left: 20px; }
-.about strong { color: var(--text); font-weight: 600; }
-.about details { margin: 6px 0; }
-/* Collapsed by default: the app stays clean; the text is still in the page for search engines. */
-.about-more { text-align: center; }
-.about-more[open] { text-align: left; }
-.about-more > summary { display: inline-block; list-style: none; cursor: pointer; color: var(--muted); font-size: 0.85rem; padding: 8px 12px; border-radius: 10px; }
-.about-more > summary::-webkit-details-marker { display: none; }
-.about-more > summary:hover { color: var(--text); }
-.about-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.about-more[open] > summary { display: block; text-align: center; margin-bottom: 12px; }
-.about details p { margin: 6px 0 0 0; }
-.about nav { margin-top: 16px; }
-.about a { color: var(--accent-ink); }
-.about-note { font-size: 0.8rem; color: var(--muted); }
+/* ---- home page footer: Privacy · FAQ (static, in index.html) -------------- */
+.site-foot { max-width: 520px; margin: -16px auto 48px; padding: 0 16px; }
+.foot-links { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+.faq-panel { overflow: hidden; }
+.faq { margin-top: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 20px; }
+.faq details { color: var(--text); font-size: 0.92rem; }
+.faq details + details { border-top: 1px solid var(--line); }
+.faq summary { text-decoration: none; font-weight: 550; padding: 14px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.faq summary::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 240ms var(--ease); flex: none; }
+.faq details[open]:not([data-closing]) summary::after { transform: translateY(1px) rotate(-135deg); }
+.faq summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.details-body { overflow: hidden; }
+.faq .details-body p { color: var(--muted); padding-bottom: 14px; }
 
 /* ---- drop zone (PC) ----------------------------------------------------- */
 .dropzone { position: fixed; inset: 12px; border: 2px dashed var(--accent); border-radius: 28px; background: color-mix(in srgb, var(--accent-soft) 80%, transparent); display: grid; place-items: center; font-weight: 600; color: var(--accent-ink); z-index: 10; animation: enter 160ms var(--ease) both; pointer-events: none; }
@@ -257,6 +257,6 @@ details[open] code { display: block; margin-top: 8px; color: var(--text); }
 }
 
 /* ---- fallback tip (blocked network) -------------------------------------- */
-.tip { text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 14px 0; display: grid; gap: 6px; }
+.tip { justify-self: stretch; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 14px 0; display: grid; gap: 6px; }
 .tip-title { font-weight: 600; }
 .tip ol { margin: 0; padding-left: 20px; display: grid; gap: 2px; line-height: 1.45; }

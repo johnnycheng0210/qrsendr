@@ -31,7 +31,17 @@ export function PrivacyPage() {
           Files received from your PC wait in your browser's private storage until you save them, and are cleared the next
           time you open QRdrop.
         </p>
-        <a className="btn btn-secondary btn-block" href="/">
+        <a
+          className="btn btn-secondary btn-block"
+          href="/"
+          onClick={(e) => {
+            // Opened from a session (e.g. the phone's pairing page): go back to it, not to the start.
+            if (history.length > 1) {
+              e.preventDefault();
+              history.back();
+            }
+          }}
+        >
           Back to QRdrop
         </a>
       </Card>

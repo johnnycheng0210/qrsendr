@@ -29,16 +29,19 @@ test.describe("search", () => {
     const ctx = await browser.newContext({ baseURL, javaScriptEnabled: false });
     const raw = await ctx.newPage();
     await raw.goto("/");
-    await expect(raw.locator("#about h2")).toContainText("Send photos from your phone to your PC");
+    await expect(raw.locator("#faq summary").first()).toContainText("AirDrop for Windows");
     expect(JSON.parse((await raw.locator('script[type="application/ld+json"]').textContent())!)["@graph"][0]["@type"]).toBe("WebApplication");
     await ctx.close();
     // In the app: shown under the PC's QR code, gone on pairing and privacy pages.
     await pc.goto("/");
     await expect(pc.locator("#about")).toBeVisible();
     // Collapsed behind one quiet button so the app stays clean; opens on click.
-    await expect(pc.locator("#about h2")).toBeHidden();
-    await pc.getByText("About QRdrop & FAQ").click();
-    await expect(pc.locator("#about h2")).toBeVisible();
+    await expect(pc.locator("#faq")).toBeHidden();
+    await pc.getByRole("button", { name: "FAQ" }).click();
+    await expect(pc.getByRole("button", { name: "FAQ" })).toHaveAttribute("aria-expanded", "true");
+    await expect(pc.locator("#faq summary").first()).toBeVisible();
+    await pc.locator("#faq summary").first().click();
+    await expect(pc.locator("#faq details").first()).toHaveAttribute("open", "");
     await phone.goto(`/r/${"0".repeat(32)}`);
     await expect(phone.locator("#about")).toHaveCount(0);
     await phone.goto("/privacy");

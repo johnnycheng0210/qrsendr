@@ -104,7 +104,7 @@ test.describe("transfer", () => {
     await pc.getByTestId("accept-folder").click();
     await expect(phone.getByTestId("send-sending")).toBeVisible();
     await phone.getByTestId("send-cancel").click();
-    await expect(pc.getByTestId("transfer-rejected")).toContainText("Cancelled by sender");
+    await expect(pc.getByTestId("transfer-rejected")).toContainText("Cancelled on your iPhone");
     await expect.poll(async () => Object.keys(await receivedFolder(pc))).toEqual([]);
   });
 
@@ -210,6 +210,11 @@ test.describe("resilience", () => {
     await expect(pc.getByTestId("blocked")).toContainText("blocking the connection");
     await expect(pc.getByTestId("hotspot-tip")).toContainText("Connect this PC");
     await expect(phone.getByTestId("hotspot-tip")).toContainText("Connect your PC", { timeout: 30_000 });
+    // Both have a way out besides "Try again". The phone leaving also resets the PC to a fresh code.
+    await expect(pc.getByTestId("start-over")).toBeVisible();
+    await phone.getByTestId("cancel-blocked").click();
+    await expect(phone.getByTestId("phone-home")).toBeVisible();
+    await expect(pc.getByTestId("waiting")).toBeVisible();
   });
 });
 
@@ -274,7 +279,7 @@ test.describe("pairing lifecycle", () => {
     await pair(pc, phone);
     const firstUrl = phone.url();
     await phone.getByTestId("disconnect").click();
-    await expect(phone.getByTestId("ended")).toContainText("Disconnected");
+    await expect(phone.getByTestId("phone-home")).toBeVisible();
     await expect(pc.getByTestId("waiting")).toBeVisible();
     expect(await pc.getByTestId("join-url").textContent()).not.toBe(firstUrl);
   });

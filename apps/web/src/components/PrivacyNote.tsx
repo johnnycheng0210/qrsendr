@@ -1,12 +1,16 @@
-/** One-line privacy promise, linking to the details. */
-export function PrivacyNote() {
+/** One-line privacy promise. `link`: add "Privacy" (pages without the home footer's own link). */
+export function PrivacyNote({ link = true }: { link?: boolean }) {
   return (
     <p className="privacy-note small muted" data-testid="privacy-note">
       <LockIcon /> Files go straight between your devices, never through a server.
-      <br />
-      <a className="link" href="/privacy">
-        Privacy
-      </a>
+      {link && (
+        <>
+          <br />
+          <a className="link" href="/privacy">
+            Privacy
+          </a>
+        </>
+      )}
     </p>
   );
 }

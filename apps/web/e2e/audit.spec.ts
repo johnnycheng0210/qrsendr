@@ -73,7 +73,8 @@ test("a selection of hundreds of files goes through in parts", async ({ pc, phon
 
 test("the privacy page is one tap away and says files never touch the server", async ({ pc, phone }) => {
   await openReceiver(pc);
-  await pc.getByTestId("privacy-note").getByRole("link", { name: "Privacy" }).click();
+  await expect(pc.getByTestId("privacy-note")).toContainText("never through a server");
+  await pc.locator("#about").getByRole("link", { name: "Privacy" }).click(); // footer: Privacy · FAQ
   await expect(pc.getByTestId("privacy")).toContainText("Your files never touch our servers");
   await phone.goto("/");
   await expect(phone.getByTestId("privacy-note")).toBeVisible();

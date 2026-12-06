@@ -13,7 +13,7 @@ export function PhoneHome() {
         <a className="link small" href="/?pc=1">
           Use this phone as the PC
         </a>
-        <PrivacyNote />
+        <PrivacyNote link={false} />
       </Card>
     </Shell>
   );

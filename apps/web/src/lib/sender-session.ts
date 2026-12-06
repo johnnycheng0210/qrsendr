@@ -139,8 +139,10 @@ export class SenderSession extends Store<SenderSnapshot> {
     this.hub.send(files);
   }
 
+  /** Your own cancel/decline needs no "Stopped" screen: straight back to the picker. */
   cancel(): void {
-    this.hub.cancelOutgoing();
+    this.hub.cancelOutgoing("Cancelled on the phone");
+    this.hub.dismissOutgoing();
   }
 
   /** Send the last batch again (after it failed or the connection broke). */
@@ -173,10 +175,12 @@ export class SenderSession extends Store<SenderSnapshot> {
 
   declineIncoming(): void {
     this.hub.decline("Declined on the phone");
+    this.hub.dismissIncoming();
   }
 
   cancelIncoming(): void {
     this.hub.cancelIncoming("Cancelled on the phone");
+    this.dismissIncoming();
   }
 
   dismissIncoming(): void {

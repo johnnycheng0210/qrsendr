@@ -47,30 +47,43 @@ Either side can reconnect with its secret token at any time while the room exist
 
 ## Screens and their exits
 
-Rule: every screen has one obvious way forward and exactly one way out. Two controls never do the same thing.
+Rules:
+
+- Every screen has one obvious way forward and one way out. Two controls never do the same thing.
+- **Leaving always lands somewhere useful:** the PC on a fresh QR code, the phone on its start screen (Scan QR code).
+- **Your own actions don't leave error screens behind.** Declining or cancelling goes straight back to Ready / the picker. The *other* device gets a calm grey note ("PC declined", "Cancelled on your iPhone"), not a red error.
+- **Red is for real problems only** (failed, blocked, invalid link). Waiting on the network is amber.
+- **Connection screens win.** Blocked or ended is shown instead of any leftover transfer card, so the way forward is always visible.
 
 **PC**
 
 | Screen | Header | Main card | Way forward | Way out |
 | --- | --- | --- | --- | --- |
 | Getting a code | — | spinner → "Can't reach QRdrop" after 10 s | (automatic) | Reload |
-| QR code (waiting) | — | QR | phone scans | — (nothing to leave). On a phone: "Use this phone to send instead" |
+| QR code (waiting) | — | QR + privacy line; footer: Privacy · FAQ | phone scans | — (nothing to leave). On a phone: "Use this phone to send" |
 | Connecting | — | "Connecting…" (+ QR after 8 s) | (automatic) | Cancel → fresh QR |
 | Connected | QR code · Disconnect | Ready, or the QR card when asked (with Hide) | phone sends / Send files / drop | Disconnect (asks if a transfer runs) |
-| Phone disconnected | Disconnect | "…disconnected. Waiting for it" (+ QR after 8 s); transfers stay below, paused | phone returns, or scans the QR | Disconnect |
-| Network blocked | — | explanation | Try again | — |
+| Incoming | same | files, Save to Downloads / folder, Always accept | accept | Decline → back to Ready |
+| Receiving / sending | same | progress | (automatic) | Cancel → back to Ready |
+| Phone disconnected | Disconnect | "…disconnected. Waiting for it" (+ QR after 8 s); transfers paused | phone returns, or scans the QR | Disconnect |
+| Network blocked | — | explanation + hotspot steps | Try again | Start over → fresh QR |
 | Ended | — | why | Get a new code | — |
 
 **Phone**
 
 | Screen | Header | Main card | Way forward | Way out |
 | --- | --- | --- | --- | --- |
-| Start page (site opened directly) | — | "Connect to your PC" | Scan QR code | "Use this device as the PC instead" (and back) |
-| Joining / connecting | — | "Connecting…" → "Can't reach your PC" after 15 s | (automatic) / Scan the QR code | Cancel |
-| Connected | Disconnect | picker; transfers; "Add more" while sending | Photos & videos / Files | Disconnect (asks if a transfer runs) |
-| Reconnecting / offline / can't reach | Disconnect | what's wrong; retries every 5 s; transfers stay, paused | (automatic) / Scan the QR code | Disconnect |
-| Ended (disconnected, replaced, link invalid) | — | why | Scan QR code | — |
-| Broken link | — | "That link isn't valid" | Go to the start page | — |
+| Start page (site opened directly) | — | "Connect to your PC" | Scan QR code | "Use this phone as the PC" (and back) |
+| Joining / connecting | — | "Connecting…" → "Can't reach your PC" after 15 s | (automatic) / Scan QR code | Cancel → start page |
+| Connected | Disconnect | picker + privacy line | Photos & videos / Files | Disconnect → start page (asks if a transfer runs) |
+| Sending / receiving | Disconnect | progress | (automatic) | Cancel → back to the picker |
+| Received | Disconnect | Save to Photos or Files | save | Done (asks before discarding unsaved files) |
+| Reconnecting / offline / can't reach | Disconnect | what's wrong; retries every 5 s; transfers paused | (automatic) / Scan QR code | Disconnect |
+| Network blocked | — | explanation + hotspot steps | Try again | Cancel → start page |
+| Ended (PC disconnected, code used/expired) | — | why | Scan QR code | — |
+| Broken link | — | "Link not valid" | Scan QR code | Go to the start page |
+| Unsupported browser | — | "This browser can't connect" | Copy link (to open in Safari/Chrome) | — |
+| Privacy | — | details | Back to QRdrop (returns to the session it came from) | — |
 
 ## 4. Link repair (both devices)
 

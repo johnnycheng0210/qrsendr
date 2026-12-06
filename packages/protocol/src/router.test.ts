@@ -118,4 +118,19 @@ describe("TransferRouter", () => {
     expect(() => pc.router.handleMessage(new ArrayBuffer(12))).not.toThrow();
     expect(() => pc.router.handleMessage(JSON.stringify({ type: "done", transferId: "nope" }))).not.toThrow();
   });
+
+  it("answers a late resume for a transfer it cancelled and cleared with the real reason", () => {
+    const phone = new Side();
+    const channel = new FakeChannel();
+    phone.router.attach(channel);
+    const sender = phone.send("t1", patternBytes(10 * CHUNK));
+    sender.cancel("Cancelled on the phone");
+    phone.router.setOutgoing(null); // cleared from the screen
+    phone.router.handleMessage(JSON.stringify({ type: "resume", transferId: "t1", files: [{ id: 0, nextChunk: 3 }] }));
+    const last = JSON.parse(channel.sent.at(-1) as string);
+    expect(last).toEqual({ type: "reject", transferId: "t1", reason: "Cancelled on the phone" });
+    // A transfer it never had still gets the generic answer.
+    phone.router.handleMessage(JSON.stringify({ type: "resume", transferId: "zz", files: [] }));
+    expect(JSON.parse(channel.sent.at(-1) as string).reason).toBe("The other device no longer has this transfer");
+  });
 });

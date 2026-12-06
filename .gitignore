@@ -7,3 +7,4 @@ node_modules/
 playwright-report/
 target/
 test-results/
+dist-tour/

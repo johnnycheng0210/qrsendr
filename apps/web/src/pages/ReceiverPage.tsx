@@ -142,7 +142,10 @@ export function ReceiverPage() {
     if (busy && !window.confirm(`Stop the transfer and disconnect your ${device}?`)) return;
     session.pairNewPhone();
   };
-  const hasTransfers = !!snap.transfer || !!snap.outgoing;
+  // No working link (getting a code, waiting, blocked, ended): that screen wins over any
+  // leftover transfer card, so the way forward is always what's shown.
+  const linkless = snap.phase === "starting" || snap.phase === "waiting" || snap.phase === "blocked" || snap.phase === "ended";
+  const hasTransfers = !linkless && (!!snap.transfer || !!snap.outgoing);
 
   return (
     <Shell
@@ -190,7 +193,7 @@ export function ReceiverPage() {
           </button>
         </Card>
       )}
-      {snap.outgoing && (
+      {hasTransfers && snap.outgoing && (
         <OutgoingCard
           key={`${snap.outgoing.transferId}-${snap.outgoing.state}`}
           view={snap.outgoing}
@@ -202,7 +205,7 @@ export function ReceiverPage() {
           testPrefix="pc-send"
         />
       )}
-      {snap.transfer ? (
+      {hasTransfers && snap.transfer ? (
         <TransferCard
           key={`${snap.transfer.manifest.transferId}-${snap.transfer.state}`}
           snap={snap}
@@ -259,7 +262,10 @@ function LinkNotice({ snap, session, device }: { snap: ReceiverSnapshot; session
       {snap.phase === "connecting" ? (
         <Spinner label="Connecting…" />
       ) : (
-        <Spinner label={`${device === "phone" ? "Phone" : device} disconnected`} />
+        <>
+          <Spinner label={`${device === "phone" ? "Phone" : device} disconnected`} />
+          {!qr && <p className="small muted">Waiting for it to come back. Transfers pick up where they left off.</p>}
+        </>
       )}
       {qr ? (
         <>
@@ -300,7 +306,7 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
               <code data-testid="join-url">{snap.joinUrl}</code>
             </details>
           )}
-          <PrivacyNote />
+          <PrivacyNote link={false} />
           {deviceName() !== "phone" && (
             <a className="link small" href="/" data-testid="use-as-sender">
               Use this {deviceName()} to send
@@ -351,6 +357,9 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
           <HotspotTip side="pc" />
           <button className="btn btn-block" onClick={() => session.retryConnection()}>
             Try again
+          </button>
+          <button className="btn btn-quiet btn-block" data-testid="start-over" onClick={() => session.pairNewPhone()}>
+            Start over
           </button>
         </Card>
       );
@@ -473,9 +482,15 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
   // A batch stopped part-way keeps the files that fully arrived; say which.
   // (In a zip download nothing is kept: an unfinished archive is discarded as a whole.)
   const kept = t.target?.kind === "download" && t.target.archive ? 0 : t.savedIds.length;
+  // The phone cancelling is a normal ending, not an error.
+  const cancelled = t.state === "rejected" && /^Cancelled/.test(t.detail ?? "");
   return (
-    <Card center tone="error" testId={`transfer-${t.state}`}>
-      <Hero icon={<AlertIcon size={26} />} title={t.state === "failed" ? "Failed" : "Stopped"} sub={t.detail} />
+    <Card center tone={cancelled ? "info" : "error"} testId={`transfer-${t.state}`}>
+      <Hero
+        icon={<AlertIcon size={26} />}
+        title={cancelled ? `Cancelled on your ${device}` : t.state === "failed" ? "Failed" : "Stopped"}
+        sub={cancelled ? undefined : t.detail}
+      />
       {kept > 0 && (
         <>
           <p className="small muted" data-testid="partial-saved">
@@ -484,7 +499,7 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
           <FileList files={rows.filter((r) => r.status === "done")} limit={4} />
         </>
       )}
-      <button className="btn btn-block" data-testid="dismiss" onClick={() => session.dismiss()}>
+      <button className={`btn btn-block${cancelled ? " btn-secondary" : ""}`} data-testid="dismiss" onClick={() => session.dismiss()}>
         OK
       </button>
     </Card>

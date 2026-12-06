@@ -241,12 +241,18 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
     this.hub.accept({ ...target, archive }, factory, savedNames);
   }
 
+  /** Your own decline/cancel needs no "Stopped" screen: straight back to Ready. */
   decline(): void {
     this.hub.decline("Declined on the PC");
+    this.hub.dismissIncoming();
   }
 
   cancel(): void {
     this.hub.cancelIncoming("Cancelled on the PC");
+    // Keep the card only if it has news: files that fully arrived and were saved.
+    const t = this.getSnapshot().transfer;
+    const keptInZip = t?.target?.kind === "download" && t.target.archive;
+    if (!t || keptInZip || t.savedIds.length === 0) this.hub.dismissIncoming();
   }
 
   /** Clear a finished incoming transfer from the screen. */
@@ -261,6 +267,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
 
   cancelSend(): void {
     this.hub.cancelOutgoing("Cancelled on the PC");
+    this.hub.dismissOutgoing();
   }
 
   retrySend(): void {

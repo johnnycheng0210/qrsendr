@@ -80,19 +80,26 @@ export function OutgoingCard({ view: t, peer, progress, onCancel, onRetry, onDis
     );
   }
 
-  // Rejected or failed. Offer to send the same files again unless the other side said no.
-  const declined = t.detail?.startsWith("Declined") ?? false;
+  // Rejected or failed. The other device declining or cancelling is a normal ending (calm,
+  // just OK); anything else is an error with the option to send the same files again.
+  const declined = /^Declined/.test(t.detail ?? "");
+  const cancelled = /^Cancelled/.test(t.detail ?? "");
+  const normal = declined || cancelled;
   return (
-    <Card center tone="error" testId={testId}>
-      <Hero icon={<AlertIcon size={26} />} title={declined ? `${peer} declined` : "Stopped"} sub={declined ? undefined : t.detail} />
-      <div className={`actions${declined ? " single" : ""}`}>
-        {!declined && (
+    <Card center tone={normal ? "info" : "error"} testId={testId}>
+      <Hero
+        icon={<AlertIcon size={26} />}
+        title={declined ? `${peer} declined` : cancelled ? `Cancelled on your ${peer}` : "Stopped"}
+        sub={normal ? undefined : t.detail}
+      />
+      <div className={`actions${normal ? " single" : ""}`}>
+        {!normal && (
           <button className="btn" data-testid={`${testPrefix}-retry`} onClick={onRetry}>
             Send again
           </button>
         )}
         <button className="btn btn-secondary" data-testid={`${testPrefix}-dismiss`} onClick={onDismiss}>
-          {declined ? "OK" : "Close"}
+          {normal ? "OK" : "Close"}
         </button>
       </div>
     </Card>
