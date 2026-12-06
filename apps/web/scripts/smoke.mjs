@@ -4,6 +4,7 @@
  *
  *   pnpm smoke https://yourdomain          # everything
  *   pnpm smoke https://xyz.trycloudflare.com --dev   # skip production-only checks
+ *   pnpm smoke http://127.0.0.1:8080 --local         # a local container (CI): http, no redirect check
  *
  * Checks the hosting setup (HTTPS, headers, search, origin lock) and then pairs
  * two real browsers through the site and sends files both ways.
@@ -12,22 +13,25 @@
 import { chromium, devices } from "@playwright/test";
 import { createHash, randomBytes } from "node:crypto";
 import { request as httpsRequest } from "node:https";
+import { request as httpRequest } from "node:http";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
 const dev = args.includes("--dev");
+const local = args.includes("--local");
 const base = args.find((a) => !a.startsWith("--"))?.replace(/\/$/, "");
-if (!base?.startsWith("https://")) {
-  console.error("Usage: pnpm smoke https://yourdomain [--dev]");
+if (!base?.startsWith("https://") && !(local && base?.startsWith("http://"))) {
+  console.error("Usage: pnpm smoke https://yourdomain [--dev] | http://127.0.0.1:8080 --local");
   process.exit(2);
 }
 
 let failed = 0;
 const results = [];
-async function check(name, fn, { prodOnly = false } = {}) {
+async function check(name, fn, { prodOnly = false, httpsOnly = false } = {}) {
   if (prodOnly && dev) return void results.push(["SKIP", name, "production only"]);
+  if (httpsOnly && local) return void results.push(["SKIP", name, "needs the real HTTPS front end"]);
   try {
     const note = await fn();
     results.push(["PASS", name, note ?? ""]);
@@ -56,7 +60,7 @@ await check(
     const to = r.headers.get("location") ?? "";
     assert(r.status >= 300 && r.status < 400 && to.startsWith("https://"), `status ${r.status}, location "${to}"`);
   },
-  { prodOnly: true },
+  { prodOnly: true, httpsOnly: true },
 );
 
 const home = await head("/");
@@ -109,7 +113,7 @@ await check("assets cached long-term", async () => {
 /** Raw WebSocket upgrade with a chosen Origin; resolves with the HTTP status (101 = accepted). */
 function upgradeStatus(origin) {
   return new Promise((resolve, reject) => {
-    const req = httpsRequest(base + "/ws", {
+    const req = (base.startsWith("https://") ? httpsRequest : httpRequest)(base + "/ws", {
       headers: {
         Connection: "Upgrade",
         Upgrade: "websocket",
@@ -149,7 +153,8 @@ const make = (name, size) => {
   writeFileSync(path, randomBytes(size));
   return path;
 };
-const browser = await chromium.launch();
+// Without mDNS (CI runners have none), local candidates must be plain IPs to connect.
+const browser = await chromium.launch({ args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] });
 try {
   const pcCtx = await browser.newContext({ acceptDownloads: true });
   const phoneCtx = await browser.newContext({ ...devices["iPhone 15"], acceptDownloads: true });
@@ -161,7 +166,10 @@ try {
   await check("phone and PC pair", async () => {
     await pc.goto(base + "/");
     await pc.getByTestId("qr").locator("svg").waitFor({ timeout: 15_000 });
-    const url = await pc.getByTestId("join-url").textContent();
+    let url = await pc.getByTestId("join-url").textContent();
+    // On localhost the server puts the machine's LAN address in the QR code (so a real phone
+    // on the Wi-Fi can reach it); the test's "phone" uses the same address as the PC.
+    if (local) url = url?.replace(/^https?:\/\/[^/]+/, base) ?? null;
     assert(url?.startsWith(base + "/r/"), `QR code points to ${url}`);
     const t = Date.now();
     await phone.goto(url);

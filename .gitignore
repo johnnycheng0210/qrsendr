@@ -8,3 +8,4 @@ playwright-report/
 target/
 test-results/
 dist-tour/
+*.tsbuildinfo

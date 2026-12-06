@@ -8,7 +8,43 @@ QRdrop is one small server, the signaling server plus the built web app, in one 
 - **WebSockets** to `/ws`. Most platforms pass these through by default. Allow long-lived connections (an idle timeout of at least 60 s).
 - **One instance**, or sticky routing. Rooms live in memory, so both devices of a pairing must reach the same instance.
 
-## Build
+## Release flow (GitHub)
+
+1. Every push runs **CI** (`.github/workflows/ci.yml`):
+   - `test`: type checks, unit tests, Rust fmt/clippy/tests, and the two-browser end-to-end suite in Chromium, WebKit and Firefox.
+   - `container`: builds the production image, runs it configured like production, and pairs two browsers through it with `scripts/smoke.mjs`. This proves the Dockerfile itself.
+2. On `main`, once both pass, `publish` pushes the image to `ghcr.io/<owner>/<repo>:latest` (and `:<commit sha>`). It only runs after you set the repository variable **`SITE_URL`** (Settings › Secrets and variables › Actions › Variables), e.g. `https://your.domain`, which is baked into canonical links and the sitemap.
+3. Your host pulls that image (below). After each deploy, run `pnpm --filter @qrdrop/web smoke https://your.domain`.
+
+Dependabot (`.github/dependabot.yml`) opens weekly grouped update PRs, and CI tests each one.
+
+## Choosing a host
+
+The server is tiny and file data never touches it, so the cost is the always-on process, not bandwidth. It needs WebSockets and **a single instance** (rooms are in memory).
+
+| Host | Cost | Notes |
+| --- | --- | --- |
+| **Google Cloud Run** | Likely **$0** for a small site (monthly free tier) | Scales to zero when idle; cold start is well under a second for this ~6 MB image. Set `--max-instances=1`. WebSockets are capped at 60 min per connection; the app reconnects transparently. Needs a billing account on file. |
+| **Fly.io** | About **$2–3/month** (smallest always-on machine) | Simplest setup, `fly.toml` below. No free tier for new accounts. |
+| **Oracle Cloud Always Free VM** | **$0** | A full VM: you run the container plus Caddy for HTTPS yourself. Most setup and upkeep. |
+| Render / Koyeb free tiers | $0 | Not recommended: free instances sleep, so the first visitor waits for a cold start. |
+
+Prices and free tiers change. Check each provider's current pricing page before choosing.
+
+### Google Cloud Run
+
+```bash
+gcloud run deploy qrdrop \
+  --image ghcr.io/<owner>/<repo>:latest \
+  --region us-central1 --allow-unauthenticated \
+  --port 8080 --max-instances 1 --min-instances 0 \
+  --cpu 1 --memory 256Mi --concurrency 1000 --timeout 3600 --session-affinity \
+  --set-env-vars QRDROP_ALLOWED_ORIGINS=https://your.domain,QRDROP_TRUST_PROXY=1,QRDROP_HSTS=1
+```
+
+Then map your domain (Cloud Run › Manage custom domains, or a load balancer). Cloud Run provides HTTPS. If it can't pull from ghcr.io directly, mirror the image to Artifact Registry, or make the ghcr package public.
+
+## Build locally
 
 ```bash
 docker build --build-arg QRDROP_SITE_URL=https://your.domain -t qrdrop .

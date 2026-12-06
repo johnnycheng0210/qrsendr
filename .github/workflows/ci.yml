@@ -2,10 +2,20 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  # Unit tests, lint, and the two-browser end-to-end suite (Chromium, WebKit, Firefox).
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -32,3 +42,69 @@ jobs:
         with:
           name: playwright-results
           path: apps/web/test-results
+
+  # Build the production container, run it configured like production, and pair two
+  # browsers through it (scripts/smoke.mjs). Proves the Dockerfile, not just the code.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: qrdrop:ci
+          build-args: QRDROP_SITE_URL=http://127.0.0.1:8080
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Image size
+        run: docker image ls qrdrop:ci --format '{{.Size}}'
+      - name: Run the container
+        run: |
+          docker run -d --name qrdrop -p 8080:8080 \
+            -e QRDROP_HSTS=1 -e QRDROP_ALLOWED_ORIGINS=http://127.0.0.1:8080 \
+            qrdrop:ci
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/healthz && break; sleep 1; done
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qrdrop/web exec playwright install --with-deps chromium
+      - name: Smoke test against the container
+        run: pnpm --filter @qrdrop/web smoke http://127.0.0.1:8080 --local
+      - name: Container logs
+        if: always()
+        run: docker logs qrdrop
+
+  # On main: publish the image to GitHub's container registry (ghcr.io), ready for any
+  # host to pull. Set the repository variable SITE_URL (e.g. https://your.domain) first.
+  publish:
+    needs: [test, container]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SITE_URL != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: QRDROP_SITE_URL=${{ vars.SITE_URL }}
+          tags: |
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
+          cache-from: type=gha

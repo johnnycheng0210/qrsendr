@@ -77,6 +77,8 @@ pnpm test        # Vitest: protocol (framing, messages, backpressure, sender/rec
 cargo test       # Rust: room registry, message parsing, live WebSocket server tests
 pnpm test:e2e    # Playwright: Chromium PC with a Chromium or WebKit "iPhone" (builds the site and starts the server)
 pnpm test:all    # all of the above, plus typecheck
+pnpm --filter @qrdrop/web smoke https://your.domain   # after a deploy: headers, HTTPS, SEO, origin lock, real transfers both ways
+node apps/web/scripts/tour.mjs …                      # screenshots of every screen for design review (see the file header)
 ```
 
 The end-to-end suite uses two separate browsers per test: the PC (Chromium) and the phone (Chromium, or WebKit as the stand-in for iPhone Safari). It covers pairing, multi-file transfer verified by hash, folder and download saving, decline, cancel, resume after drops on either side, the blocked-network error, and a throughput and memory check (`QRDROP_PERF_MB=2048 pnpm test:e2e performance` runs the 2 GB milestone check).
@@ -125,7 +127,9 @@ linker = "tools/zigcc-windows"
 
 ## Deploying
 
-`docker build -t qrdrop .` builds a ~6 MB image (3.7 MB static binary + 0.5 MB web app on distroless, non-root). It needs HTTPS in front. See [docs/deploy.md](docs/deploy.md) for configuration, a Fly.io example, and the security headers and abuse limits it ships with.
+`docker build --build-arg QRDROP_SITE_URL=https://your.domain -t qrdrop .` builds a ~6 MB image (3.7 MB static binary + 0.5 MB web app on distroless, non-root). It needs HTTPS in front.
+
+CI builds and tests that image on every push (two browsers pair through the running container), and on `main` publishes it to `ghcr.io` once the `SITE_URL` repository variable is set. [docs/deploy.md](docs/deploy.md) covers the release flow, choosing a host (with costs), configuration, and the security headers and abuse limits it ships with.
 
 ## Status
 

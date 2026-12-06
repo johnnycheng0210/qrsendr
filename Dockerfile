@@ -11,8 +11,10 @@ COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile
 COPY packages packages
 COPY apps/web apps/web
-# Your public URL, for canonical links, the sitemap and social previews (SEO).
-ARG QRDROP_SITE_URL=https://qrdrop.app
+# Your public URL, for canonical links, the sitemap and social previews (SEO), e.g.
+#   docker build --build-arg QRDROP_SITE_URL=https://your.domain .
+# Without it the build warns and those links point at http://localhost:8787.
+ARG QRDROP_SITE_URL
 ENV QRDROP_SITE_URL=$QRDROP_SITE_URL
 RUN pnpm --filter @qrdrop/web build \
  && find apps/web/dist -name '*.map' -delete
