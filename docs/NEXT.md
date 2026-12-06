@@ -1,6 +1,6 @@
 # Where we left off (resume here)
 
-_Last updated: 2026-12-07._
+_Last updated: 2026-12-07. Decisions so far: GitHub noreply email only; host on Cloudflare Pages._
 
 ## Done
 
@@ -27,9 +27,22 @@ _Last updated: 2026-12-07._
    - packages (`@qrdrop/*`) and the crate (`qrdrop-server`)
    - env vars (`QRDROP_*`) and storage keys
    - the Docker image name and docs
-4. **Create the GitHub repo** (ask: public or private, and a license) and push. Optionally switch the commit email to GitHub's noreply address first, because commits currently carry a personal email.
+4. **Create the GitHub repo** (ask: public or private, and a license) and push.
+   - **Decided: no personal email in public history.** Before the first push:
+     - Set `git config user.email` to the GitHub noreply address (`<id>+<username>@users.noreply.github.com`; look it up with `gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'`).
+     - Rewrite existing commits to that address, e.g. `git filter-repo --email-callback`, or a `git rebase --root` with `--reset-author` while that address is configured.
+     - Tick "Keep my email addresses private" and "Block command line pushes that expose my email" in GitHub's email settings.
 5. **Set the repository variable** `SITE_URL=https://<domain>`. The next push to `main` then publishes `ghcr.io/<owner>/<repo>:latest`.
-6. **Pick a host** (see `docs/deploy.md`): Google Cloud Run (likely $0) or Fly.io (about $2–3/month). Deploy, point the domain at it, then run `pnpm --filter @qrdrop/web smoke https://<domain>`.
+6. **Host: decided on Cloudflare (Pages).** Work this out first:
+   - **The constraint:** Pages serves static files only. The web app, SEO pages, sitemap and robots fit Pages as they are. But the signaling server (Rust, WebSockets, in-memory rooms) can't run on Pages.
+   - **Option A (likely best):** port signaling to a **Cloudflare Worker + Durable Object**, one Durable Object per room, using the WebSocket Hibernation API. Everything then lives on Cloudflare on one origin, probably within the free tier.
+     - It's a TypeScript re-implementation of `crates/signal`: rooms, single-use join, tokens/reconnect, TTL, rate limits and the origin check. The browser protocol stays unchanged, so the existing e2e tests can run against it.
+     - Security headers move to a Pages `_headers` file, plus Worker responses.
+   - **Option B:** keep the Rust server elsewhere (e.g. Cloud Run) and point the Pages front end at it cross-origin. That needs a configurable signaling URL, CSP `connect-src`, and `QRDROP_ALLOWED_ORIGINS`.
+   - Then:
+     - Update CI: replace or keep the container job, and add a `wrangler deploy` step using a `CLOUDFLARE_API_TOKEN` secret.
+     - Point the domain (ideally on Cloudflare DNS).
+     - Run `pnpm --filter @qrdrop/web smoke https://<domain>`.
 7. **Real-device checks** from `docs/launch-test-plan.md`, then Search Console and the sitemap.
 
 ## Handy commands
