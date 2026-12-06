@@ -49,7 +49,16 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); }
+/* Full-height column: header at the top, content, footer at the bottom. --z is the
+   desktop zoom (see the end of this file); viewport units are divided by it so the
+   page is exactly one screen tall, not z screens. */
+:root { --z: 1; }
+body {
+  margin: 0; background: var(--bg); zoom: var(--z);
+  min-height: calc(100vh / var(--z)); min-height: calc(100dvh / var(--z));
+  display: flex; flex-direction: column;
+}
+#root { flex: 1 0 auto; display: flex; flex-direction: column; }
 h1 { font-size: 1.375rem; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
 h2 { font-size: 1.05rem; font-weight: 600; margin: 0; }
 p { line-height: 1.5; margin: 0; }
@@ -60,7 +69,7 @@ code { word-break: break-all; font-size: 0.85em; }
 .error { color: var(--bad); }
 
 /* ---- layout ------------------------------------------------------------- */
-.shell { max-width: 520px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 40px; }
+.shell { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; max-width: 520px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 24px; box-sizing: border-box; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 20px; }
 .status-row { display: flex; justify-content: center; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -68,7 +77,7 @@ code { word-break: break-all; font-size: 0.85em; }
 .brand-text { display: grid; line-height: 1.25; min-width: 0; }
 .brand-name { font-weight: 650; letter-spacing: -0.01em; }
 .tagline { font-size: 0.8rem; color: var(--muted); }
-main { display: grid; gap: 14px; }
+main { display: grid; gap: 14px; align-content: start; }
 
 .card {
   background: var(--surface);
@@ -183,7 +192,7 @@ label.btn, a.btn { text-align: center; text-decoration: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---- QR ----------------------------------------------------------------- */
-.qr { width: min(240px, 70vw); aspect-ratio: 1; background: #fff; border-radius: 18px; padding: 14px; box-shadow: 0 1px 0 var(--line), 0 12px 32px -18px rgb(0 0 0 / 0.25); animation: pop 360ms var(--ease) both; }
+.qr { width: min(240px, 70vw, calc(34dvh / var(--z))); aspect-ratio: 1; background: #fff; border-radius: 18px; padding: 14px; box-shadow: 0 1px 0 var(--line), 0 12px 32px -18px rgb(0 0 0 / 0.25); animation: pop 360ms var(--ease) both; }
 .qr svg { width: 100%; height: 100%; display: block; }
 details { color: var(--muted); font-size: 0.85rem; }
 details summary { cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
@@ -235,7 +244,7 @@ details[open] code { display: block; margin-top: 8px; color: var(--text); }
 .scanner-status { margin: 0; padding: 10px 16px; border-radius: 999px; color: #fff; background: rgb(0 0 0 / 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 0.95rem; text-align: center; }
 
 /* ---- home page footer: Privacy · FAQ (static, in index.html) -------------- */
-.site-foot { max-width: 520px; margin: -16px auto 48px; padding: 0 16px; }
+.site-foot { flex: none; width: 100%; max-width: 520px; margin: 0 auto; padding: 0 16px max(20px, env(safe-area-inset-bottom)); box-sizing: border-box; }
 .foot-links { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
 .faq-panel { overflow: hidden; }
 .faq { margin-top: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 20px; }
@@ -261,16 +270,24 @@ details[open] code { display: block; margin-top: 8px; color: var(--text); }
 .tip-title { font-weight: 600; }
 .tip ol { margin: 0; padding-left: 20px; display: grid; gap: 2px; line-height: 1.45; }
 
-/* ---- big screens: same layout, scaled up -------------------------------------
-   On a desktop monitor the phone-sized column looked tiny. Zoom scales everything
-   (type, spacing, the QR code) uniformly, so proportions stay exactly as designed. */
-@media (min-width: 1100px) and (min-height: 700px) {
-  body { zoom: 1.15; }
+/* ---- big screens ------------------------------------------------------------
+   Same layout, scaled up (a phone-sized column looked tiny on a monitor), with the
+   main card centred between the header and the footer. Zoom steps need both width
+   and height, so a short window never ends up scrolling. Phones stay top-aligned:
+   centring there would make the card jump as transfers change its height. */
+@media (min-width: 700px) {
+  main { flex: 1 0 auto; align-content: center; padding-bottom: 4vh; }
 }
-@media (min-width: 1500px) and (min-height: 850px) {
-  body { zoom: 1.3; }
+/* Short windows (a squashed browser, landscape phone): tighter spacing, smaller QR. */
+@media (max-height: 640px) {
+  .shell { padding-top: 12px; padding-bottom: 8px; }
+  .top { margin-bottom: 10px; }
+  .card { padding: 16px 20px; gap: 12px; }
+  .qr { width: min(240px, 70vw, 28dvh); padding: 10px; }
+  main { padding-bottom: 0; }
+  .site-foot { padding-bottom: 8px; }
 }
-@media (min-width: 2200px) and (min-height: 1200px) {
-  body { zoom: 1.5; }
-}
+@media (min-width: 1100px) and (min-height: 760px) { :root { --z: 1.15; } }
+@media (min-width: 1500px) and (min-height: 900px) { :root { --z: 1.3; } }
+@media (min-width: 2200px) and (min-height: 1250px) { :root { --z: 1.5; } }
 
