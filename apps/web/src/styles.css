@@ -255,6 +255,7 @@ details[open] code { display: block; margin-top: 8px; color: var(--text); }
 .faq details[open]:not([data-closing]) summary::after { transform: translateY(1px) rotate(-135deg); }
 .faq summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 .details-body { overflow: hidden; }
+.faq-note { font-size: 0.78rem; color: var(--muted); border-top: 1px solid var(--line); padding: 12px 0 14px; }
 .faq .details-body p { color: var(--muted); padding-bottom: 14px; }
 
 /* ---- drop zone (PC) ----------------------------------------------------- */
