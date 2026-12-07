@@ -26,10 +26,10 @@ export function PrivacyPage() {
           To find a direct route, your devices may also ask a public STUN server (Google) for their public address. No file
           data is involved.
         </p>
-        <h2>On your phone</h2>
+        <h2>Files you receive</h2>
         <p className="muted">
-          Files received from your PC wait in your browser's private storage until you save them, and are cleared the next
-          time you open QRdrop.
+          On the device that scanned the code, received files wait in your browser's private storage until you save them, and are cleared the next
+          time you open QRsendr.
         </p>
         <a
           className="btn btn-secondary btn-block"
@@ -42,7 +42,7 @@ export function PrivacyPage() {
             }
           }}
         >
-          Back to QRdrop
+          Back to QRsendr
         </a>
       </Card>
     </Shell>

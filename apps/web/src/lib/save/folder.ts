@@ -2,7 +2,7 @@
  * Save into a folder the user picked, via the File System Access API
  * (Chrome and Edge on desktop). Bytes stream straight to disk.
  */
-import type { FileEntry, FileSink, SinkFactory } from "@qrdrop/protocol";
+import type { FileEntry, FileSink, SinkFactory } from "@qrsendr/protocol";
 import { sanitizeFileName, uniqueName } from "./names.ts";
 
 declare global {
@@ -22,7 +22,7 @@ export function canPickFolder(): boolean {
 /** Ask the user for a folder. Resolves `null` if they cancel. */
 export async function pickFolder(): Promise<FileSystemDirectoryHandle | null> {
   try {
-    return await window.showDirectoryPicker!({ id: "qrdrop", mode: "readwrite", startIn: "pictures" });
+    return await window.showDirectoryPicker!({ id: "qrsendr", mode: "readwrite", startIn: "pictures" });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") return null;
     throw err;

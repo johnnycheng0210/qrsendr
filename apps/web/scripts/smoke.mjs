@@ -83,7 +83,7 @@ await check("home page indexable", () => assert(!h("x-robots-tag").includes("noi
 const html = await home.text();
 await check("canonical link uses this site", () => {
   const canon = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? "";
-  assert(canon === base + "/", `canonical is "${canon}": rebuild with QRDROP_SITE_URL=${base}`);
+  assert(canon === base + "/", `canonical is "${canon}": rebuild with QRSENDR_SITE_URL=${base}`);
 });
 await check("sitemap and robots", async () => {
   const sm = await (await head("/sitemap.xml")).text();
@@ -146,7 +146,7 @@ await check(
 );
 
 // ---- real transfer through the site ----------------------------------------
-const dir = mkdtempSync(join(tmpdir(), "qrdrop-smoke-"));
+const dir = mkdtempSync(join(tmpdir(), "qrsendr-smoke-"));
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 const make = (name, size) => {
   const path = join(dir, name);

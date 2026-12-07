@@ -5,7 +5,7 @@
 | When | Command | Covers |
 | --- | --- | --- |
 | Before deploying | `pnpm test:all` | ~360 tests: transfers both ways, big files, 250+ files, reloads, network drops, blocked networks, expired codes, every Cancel/Disconnect, Chromium/WebKit/Firefox/Android, accessibility (WCAG AA), SEO tags |
-| After every deploy | `pnpm --filter @qrdrop/web smoke https://yourdomain` | HTTPS redirect, HSTS and security headers, pairing links hidden from search, canonical/sitemap/robots on your domain, social image, caching, signaling refuses other sites, then two real browsers pair through the live site and send files both ways, checking every byte |
+| After every deploy | `pnpm --filter @qrsendr/web smoke https://yourdomain` | HTTPS redirect, HSTS and security headers, pairing links hidden from search, canonical/sitemap/robots on your domain, social image, caching, signaling refuses other sites, then two real browsers pair through the live site and send files both ways, checking every byte |
 
 ## Manual (real phones only, ~20 minutes)
 

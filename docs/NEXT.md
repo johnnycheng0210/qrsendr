@@ -14,17 +14,12 @@ _Last updated: 2026-12-07. Decisions so far: GitHub noreply email only; everythi
 
 ## Next steps, in order
 
-1. **Re-run the full suite:** `source ~/.local/pwdeps/env.sh && pnpm test:all`.
-2. **Decide the name.** QRdrop is taken (an open-source project with the same idea, plus qrdrop.com/.app/.net).
-   - Front-runner: **QRshuttle**. qrshuttle.com and qrshuttle.app looked free on 2026-12-07, and no competing product was found.
-   - Other options with a free .com: QRswapit, QRbeamit, QRhandover, QRcourier, QRporter.
-   - Register the domain, and check the trademark register.
-3. **Rename everything** to the new name, as was done for "PC Drop → QRdrop":
-   - UI text, `index.html` and the SEO pages (`apps/web/seo/pages.ts`)
-   - the manifest
-   - packages (`@qrdrop/*`) and the Worker name (`name` in `apps/signal/wrangler.jsonc`)
-   - the build variable `QRDROP_SITE_URL` and storage keys
-   - the docs
+1. **Name: decided, QRsendr** (renamed from QRdrop on 2026-12-07).
+   - All of qrsendr.com, .app, .io and .co looked free that day, and no competing product was found.
+   - **Register qrsendr.com and qrsendr.app** (Cloudflare Registrar sells at cost), and do a quick trademark search.
+   - Once the domain exists, regenerate `apps/web/public/og.png` if the tagline changes (see "Social image" below).
+2. (done) Rename everything.
+3. (done) Device-neutral wording: a device's name appears only in the status pill; everything else says "the other device".
 4. **Create the GitHub repo** (ask: public or private, and a license) and push.
    - **Decided: no personal email in public history.** Before the first push:
      - Set `git config user.email` to the GitHub noreply address (`<id>+<username>@users.noreply.github.com`; look it up with `gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'`).
@@ -34,7 +29,7 @@ _Last updated: 2026-12-07. Decisions so far: GitHub noreply email only; everythi
    - In Cloudflare: create the account, then an API token and note the account id.
    - In GitHub: add the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the variable `SITE_URL`.
    - After that, every push to `main` deploys.
-6. **Custom domain:** add it to the Worker in the Cloudflare dashboard, then run `pnpm --filter @qrdrop/web smoke https://<domain>`.
+6. **Custom domain:** add it to the Worker in the Cloudflare dashboard, then run `pnpm --filter @qrsendr/web smoke https://<domain>`.
 7. **Real-device checks** from `docs/launch-test-plan.md`, then Search Console and the sitemap.
 
 ## Handy commands
@@ -44,7 +39,7 @@ pnpm build && pnpm dev:server          # the Worker + site locally on :8787 (Clo
 pnpm test                              # unit + Worker integration tests (builds the site first)
 pnpm test:e2e                          # two-browser suite against the Worker
 # Temporary public HTTPS link for phone testing:
-QRDROP_SITE_URL=<tunnel url> pnpm build
+QRSENDR_SITE_URL=<tunnel url> pnpm build
 pnpm -C apps/signal exec wrangler dev --port 8787 --var "ALLOWED_ORIGINS:https://<tunnel host>,http://<tunnel host>"
 #   (wrangler dev's local proxy rewrites the browser's Origin from https:// to http:// for the tunnel
 #    host, so allow both locally. Real Cloudflare doesn't rewrite; production lists only https.)
@@ -53,7 +48,7 @@ pnpm -C apps/signal exec wrangler dev --port 8787 --var "ALLOWED_ORIGINS:https:/
 
 Notes for this machine:
 - Playwright needs `source ~/.local/pwdeps/env.sh`.
-- `pnpm test` and the e2e runs rebuild `apps/web/dist` without a site URL. Rebuild with `QRDROP_SITE_URL` afterwards if a tunnel is serving it.
+- `pnpm test` and the e2e runs rebuild `apps/web/dist` without a site URL. Rebuild with `QRSENDR_SITE_URL` afterwards if a tunnel is serving it.
 
 ## Benchmark: Rust server vs Worker (2026-12-07, same machine, local)
 

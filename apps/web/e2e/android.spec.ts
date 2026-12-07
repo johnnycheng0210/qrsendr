@@ -15,7 +15,7 @@ test("an Android phone pairs, sends and receives", async ({ pc, baseURL, files, 
     // Phone → PC
     const photo = files.create("PXL_20261119_101500.jpg", 2_000_000);
     await phone.getByTestId("pick-files").setInputFiles([photo.path]);
-    await expect(pc.getByTestId("incoming")).toContainText("From Android phone");
+    await expect(pc.getByTestId("incoming")).toContainText("Incoming");
     await pc.getByTestId("accept-folder").click();
     await expect(pc.getByTestId("transfer-complete")).toBeVisible();
     expect(await receivedFolder(pc)).toEqual({ [photo.name]: { size: photo.size, sha256: photo.sha256 } });

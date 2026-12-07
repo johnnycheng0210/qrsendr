@@ -1,4 +1,4 @@
-# QRdrop
+# QRsendr
 
 Send photos and files between a phone (iPhone or Android) and a PC by scanning one QR code. No cable, no account, nothing to install.
 
@@ -27,7 +27,7 @@ pnpm dev            # Vite on :5173 with hot reload; proxies /ws and /api to :87
 
 Open http://localhost:5173. `pnpm dev:server` alone also serves the built site on http://localhost:8787.
 
-To try it with a real phone before deploying, expose the local Worker over HTTPS with a tunnel (e.g. `cloudflared tunnel --url http://127.0.0.1:8787`) and build with that URL as `QRDROP_SITE_URL`.
+To try it with a real phone before deploying, expose the local Worker over HTTPS with a tunnel (e.g. `cloudflared tunnel --url http://127.0.0.1:8787`) and build with that URL as `QRSENDR_SITE_URL`.
 
 ## Features
 
@@ -65,7 +65,7 @@ pnpm test        # builds the site, then Vitest: protocol, web helpers, room rul
                  # and the Worker end to end over real WebSockets (wrangler dev)
 pnpm test:e2e    # Playwright: two real browsers per test against the Worker (wrangler dev)
 pnpm test:all    # typecheck + all of the above
-pnpm --filter @qrdrop/web smoke https://your.domain   # after a deploy: headers, HTTPS, SEO, origin lock, real transfers both ways
+pnpm --filter @qrsendr/web smoke https://your.domain   # after a deploy: headers, HTTPS, SEO, origin lock, real transfers both ways
 node apps/web/scripts/tour.mjs …                      # screenshots of every screen for design review (see the file header)
 ```
 
@@ -77,7 +77,7 @@ The end-to-end suite pairs a Chromium "PC" with a Chromium, WebKit (iPhone stand
 - the blocked-network screen; accessibility (WCAG AA); SEO
 - a throughput and memory check
 
-First run: `pnpm --filter @qrdrop/web exec playwright install chromium webkit firefox` (plus `install-deps` on Linux).
+First run: `pnpm --filter @qrsendr/web exec playwright install chromium webkit firefox` (plus `install-deps` on Linux).
 
 ## Configuration
 
@@ -90,7 +90,7 @@ Worker variables, in `apps/signal/wrangler.jsonc` (override with `--var` or in t
 | `ICE_SERVERS` | one public STUN server | JSON `RTCIceServer[]` given to browsers |
 | `RATE_LIMITS` | `on` | Per-address limits on new codes (30/min) and connections (120/min). `off` only for tests |
 
-Build-time: `QRDROP_SITE_URL=https://your.domain` sets canonical links, the sitemap and social previews.
+Build-time: `QRSENDR_SITE_URL=https://your.domain` sets canonical links, the sitemap and social previews.
 
 ## Search (SEO)
 

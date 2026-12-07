@@ -192,7 +192,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@qrdrop/protocol':
+      '@qrsendr/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       jsqr:

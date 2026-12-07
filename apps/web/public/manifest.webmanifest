@@ -1,6 +1,6 @@
 {
-  "name": "QRdrop",
-  "short_name": "QRdrop",
+  "name": "QRsendr",
+  "short_name": "QRsendr",
   "description": "Send photos and files between your phone and PC. Directly, privately.",
   "start_url": "/",
   "display": "standalone",

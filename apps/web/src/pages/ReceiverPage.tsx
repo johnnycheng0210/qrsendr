@@ -6,17 +6,17 @@ import { HotspotTip } from "../components/HotspotTip.tsx";
 import { Card, ConnectionPill, FileList, Hero, Progress, QrCode, Shell, Spinner, type FileRow } from "../components/ui.tsx";
 import { formatBytes, plural } from "../lib/format.ts";
 import { useLiveProgress, useSecondsSinceMount, useStore } from "../lib/hooks.ts";
-import { deviceName } from "../lib/persist.ts";
+import { isHandheld } from "../lib/persist.ts";
 import { ReceiverSession, type ReceiverSnapshot } from "../lib/receiver-session.ts";
 import { bestDownloadMode, prepareStreamDownloads, type DownloadMode } from "../lib/save/download.ts";
 import { canPickFolder, ensureWritable, pickFolder } from "../lib/save/folder.ts";
 import { loadRememberedFolder, rememberFolder } from "../lib/save/remembered-folder.ts";
 
-const PC_PICK = "qrdrop-pc-pick";
+const PC_PICK = "qrsendr-pc-pick";
 
 /**
  * Files dragged onto the page. Drops are always swallowed (otherwise the browser would
- * open the file and leave QRdrop) but only sent while `enabled`. Returns whether a
+ * open the file and leave QRsendr) but only sent while `enabled`. Returns whether a
  * sendable drag is over the page.
  */
 function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void): boolean {
@@ -81,7 +81,7 @@ export function ReceiverPage() {
     if (forced === "stream") void prepareStreamDownloads();
     if (canPickFolder()) void loadRememberedFolder().then((dir) => dir && setFolder((current) => current ?? dir));
     // Test hook (drives drops/progress in e2e); not part of production builds.
-    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __qrdrop?: unknown }).__qrdrop = session;
+    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __qrsendr?: unknown }).__qrsendr = session;
     const warn = (e: BeforeUnloadEvent) => {
       if (session.getSnapshot().transfer?.state === "receiving") e.preventDefault();
     };
@@ -119,7 +119,6 @@ export function ReceiverPage() {
     if (always) session.setAutoAccept(target);
   };
 
-  const device = snap.peerDevice ?? "phone";
   const sendingNow = !!snap.outgoing && !["complete", "failed", "rejected"].includes(snap.outgoing.state);
   // One send at a time: nothing can pile up invisibly behind a running transfer.
   const canSend = snap.phase === "connected" && !sendingNow;
@@ -130,7 +129,13 @@ export function ReceiverPage() {
   const paired = snap.phase === "connected" || snap.phase === "reconnecting";
   const status = paired ? (
     <ConnectionPill
-      label={snap.phase === "reconnecting" ? `${snap.peerDevice ?? "Phone"} disconnected` : `Connected to ${snap.peerDevice ?? "your phone"}`}
+      label={
+        snap.phase === "reconnecting"
+          ? `${snap.peerDevice ?? "Other device"} disconnected`
+          : snap.peerDevice
+            ? `Connected to ${snap.peerDevice}`
+            : "Connected"
+      }
       path={snap.phase === "reconnecting" ? null : snap.path}
       busy={snap.phase === "reconnecting"}
     />
@@ -139,7 +144,7 @@ export function ReceiverPage() {
   // One way out while paired: Disconnect (asks first if a transfer is running).
   const disconnect = () => {
     const busy = snap.transfer?.state === "receiving" || sendingNow;
-    if (busy && !window.confirm(`Stop the transfer and disconnect your ${device}?`)) return;
+    if (busy && !window.confirm("Stop the transfer and disconnect?")) return;
     session.pairNewPhone();
   };
   // No working link (getting a code, waiting, blocked, ended): that screen wins over any
@@ -154,11 +159,11 @@ export function ReceiverPage() {
         paired && (
           <div className="row tight">
             {snap.phase === "connected" && !snap.rescan && (
-              <button className="chip" data-testid="show-qr" aria-label="Show the QR code to reconnect your phone" onClick={() => session.showQr()}>
+              <button className="chip" data-testid="show-qr" aria-label="Show the QR code to reconnect" onClick={() => session.showQr()}>
                 <QrIcon size={16} /> QR code
               </button>
             )}
-            <button className="chip" data-testid="pair-new" aria-label={`Disconnect from your ${device} and show a new QR code`} onClick={disconnect}>
+            <button className="chip" data-testid="pair-new" aria-label="Disconnect and show a new QR code" onClick={disconnect}>
               <CloseIcon size={16} /> Disconnect
             </button>
           </div>
@@ -172,7 +177,7 @@ export function ReceiverPage() {
         multiple
         tabIndex={-1}
         data-testid="pc-pick"
-        aria-label="Choose files to send to your phone"
+        aria-label="Choose files to send"
         onChange={(e) => {
           const input = e.currentTarget;
           if (input.files?.length) session.sendFiles(Array.from(input.files));
@@ -181,7 +186,7 @@ export function ReceiverPage() {
       />
       {dragging && <div className="dropzone">Drop to send</div>}
       {(snap.phase === "connecting" || snap.phase === "reconnecting") && (
-        <LinkNotice key={snap.phase} snap={snap} session={session} device={device} />
+        <LinkNotice key={snap.phase} snap={snap} session={session} />
       )}
       {snap.phase === "connected" && snap.rescan && snap.joinUrl && (
         <Card center testId="rescan">
@@ -197,7 +202,6 @@ export function ReceiverPage() {
         <OutgoingCard
           key={`${snap.outgoing.transferId}-${snap.outgoing.state}`}
           view={snap.outgoing}
-          peer={device}
           progress={() => session.sendProgress()}
           onCancel={() => session.cancelSend()}
           onRetry={() => session.retrySend()}
@@ -215,7 +219,7 @@ export function ReceiverPage() {
           onAcceptDownload={acceptToDownloads}
         />
       ) : hasTransfers || snap.phase === "connecting" || snap.phase === "reconnecting" || (snap.phase === "connected" && snap.rescan) ? null : (
-        <ConnectionCard key={snap.phase} snap={snap} session={session} device={device} folder={folder} onChangeFolder={chooseFolder} />
+        <ConnectionCard key={snap.phase} snap={snap} session={session} folder={folder} onChangeFolder={chooseFolder} />
       )}
     </Shell>
   );
@@ -233,7 +237,7 @@ function StartingCard() {
   }
   return (
     <Card center tone="error" testId="server-unreachable">
-      <Hero icon={<WifiOffIcon size={26} />} title="Can't reach QRdrop" sub="Check your internet connection." />
+      <Hero icon={<WifiOffIcon size={26} />} title="Can't reach QRsendr" sub="Check your internet connection." />
       <button className="btn btn-block" onClick={() => location.reload()}>
         Reload
       </button>
@@ -255,7 +259,7 @@ function RescanLink({ url }: { url: string }) {
  * (it dropped). Stays on screen above any transfer. Once the phone has been gone a
  * while, the QR code appears right here so it (or another phone) can scan back in.
  */
-function LinkNotice({ snap, session, device }: { snap: ReceiverSnapshot; session: ReceiverSession; device: string }) {
+function LinkNotice({ snap, session }: { snap: ReceiverSnapshot; session: ReceiverSession }) {
   const qr = snap.rescan && snap.joinUrl;
   return (
     <Card center tone={snap.phase === "reconnecting" ? "warn" : undefined} testId={snap.phase}>
@@ -263,7 +267,7 @@ function LinkNotice({ snap, session, device }: { snap: ReceiverSnapshot; session
         <Spinner label="Connecting…" />
       ) : (
         <>
-          <Spinner label={`${device === "phone" ? "Phone" : device} disconnected`} />
+          <Spinner label="Waiting for the other device…" />
           {!qr && <p className="small muted">Waiting for it to come back. Transfers pick up where they left off.</p>}
         </>
       )}
@@ -286,12 +290,11 @@ function LinkNotice({ snap, session, device }: { snap: ReceiverSnapshot; session
 interface ConnectionCardProps {
   snap: ReceiverSnapshot;
   session: ReceiverSession;
-  device: string;
   folder: FileSystemDirectoryHandle | null;
   onChangeFolder(): Promise<unknown>;
 }
 
-function ConnectionCard({ snap, session, device, folder, onChangeFolder }: ConnectionCardProps) {
+function ConnectionCard({ snap, session, folder, onChangeFolder }: ConnectionCardProps) {
   switch (snap.phase) {
     case "starting":
       return <StartingCard />;
@@ -299,7 +302,7 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
       return (
         <Card center testId="waiting">
           {snap.joinUrl && <QrCode value={snap.joinUrl} />}
-          <Hero title="Scan with your phone" sub="Both on the same Wi‑Fi." />
+          <Hero title={isHandheld() ? "Scan with your other device" : "Scan with your phone"} sub="Both on the same Wi‑Fi." />
           {snap.joinUrl && (
             <details>
               <summary>Can't scan?</summary>
@@ -307,9 +310,9 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
             </details>
           )}
           <PrivacyNote link={false} />
-          {deviceName() !== "phone" && (
+          {isHandheld() && (
             <a className="link small" href="/" data-testid="use-as-sender">
-              Use this {deviceName()} to send
+              Scan a code instead
             </a>
           )}
         </Card>
@@ -319,7 +322,7 @@ function ConnectionCard({ snap, session, device, folder, onChangeFolder }: Conne
         <Card center testId="idle">
           <Hero icon={<PhoneIcon size={26} />} title="Ready" />
           <label htmlFor={PC_PICK} className="btn btn-secondary btn-block" role="button" data-testid="pc-send-button">
-            <UploadIcon size={18} /> Send files to {device}
+            <UploadIcon size={18} /> Send files
           </label>
           <p className="small muted">or drop them here</p>
           {snap.path?.kind === "internet" && (
@@ -402,7 +405,6 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
     status: t.savedIds.includes(f.id) ? "done" : (perFile?.get(f.id) ?? 0) > 0 ? "active" : "waiting",
   }));
   const count = plural(t.manifest.files.length, "file");
-  const device = snap.peerDevice ?? "phone";
   const guard = (fn: () => Promise<void>) => () => {
     setError(null);
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
@@ -412,7 +414,7 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
     return (
       <Card testId="incoming">
         <div className="hero">
-          <span className="eyebrow">From {device}</span>
+          <span className="eyebrow">Incoming</span>
           <h1>
             {count} · {formatBytes(total)}
           </h1>
@@ -430,7 +432,7 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
         </div>
         <label className="toggle">
           <input type="checkbox" data-testid="always-accept" checked={always} onChange={(e) => setAlways(e.currentTarget.checked)} />
-          <span>Always accept from this {device}</span>
+          <span>Always accept from this device</span>
         </label>
         <div className="row small">
           {folder && (
@@ -488,7 +490,7 @@ function TransferCard({ snap, session, folder, onAcceptFolder, onAcceptDownload 
     <Card center tone={cancelled ? "info" : "error"} testId={`transfer-${t.state}`}>
       <Hero
         icon={<AlertIcon size={26} />}
-        title={cancelled ? `Cancelled on your ${device}` : t.state === "failed" ? "Failed" : "Stopped"}
+        title={cancelled ? "Cancelled on the other device" : t.state === "failed" ? "Failed" : "Stopped"}
         sub={cancelled ? undefined : t.detail}
       />
       {kept > 0 && (

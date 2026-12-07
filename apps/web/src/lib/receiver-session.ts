@@ -6,7 +6,7 @@ import { loadConfig } from "./config.ts";
 import { PeerLink, watchPath, type PathInfo, type PeerState } from "./peer.ts";
 import { downloadSinkFactory, type DownloadMode } from "./save/download.ts";
 import { folderSinkFactory } from "./save/folder.ts";
-import { hostRoom } from "./persist.ts";
+import { deviceName, hostRoom } from "./persist.ts";
 import { SignalingClient, signalingUrl, type RoomCredentials, type SignalingStatus } from "./signaling.ts";
 import { Store } from "./store.ts";
 import { TransferHub, type IncomingView, type OutgoingView, type SaveTarget } from "./transfers.ts";
@@ -102,7 +102,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
     this.guestJoined = false;
     this.clearAwayTimer();
     this.signaling?.send({ kind: "bye" });
-    this.hub.endAll("Disconnected on the PC");
+    this.hub.endAll("Disconnected on the other device");
     hostRoom.save(null);
     this.set({ phase: "starting", joinUrl: null, error: null, peerDevice: null, rescan: false, autoAccept: null });
     this.connect(null);
@@ -187,6 +187,9 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
             case "signal":
               if (msg.data.kind === "hello" && typeof msg.data.device === "string") {
                 this.set({ peerDevice: msg.data.device.slice(0, 40) });
+                // Introduce ourselves back, so both sides name each other ("Send to Mac").
+                // The scanning side never replies to a hello, so this can't loop.
+                this.signaling?.send({ kind: "hello", device: deviceName() });
               } else if (msg.data.kind === "bye") {
                 // The phone disconnected on purpose: be ready for the next one.
                 this.pairNewPhone();
@@ -195,7 +198,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
               }
               break;
             case "error":
-              console.warn("[qrdrop] signaling:", msg.code, msg.message);
+              console.warn("[qrsendr] signaling:", msg.code, msg.message);
               break;
             default:
               break;
@@ -243,12 +246,12 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
 
   /** Your own decline/cancel needs no "Stopped" screen: straight back to Ready. */
   decline(): void {
-    this.hub.decline("Declined on the PC");
+    this.hub.decline("Declined on the other device");
     this.hub.dismissIncoming();
   }
 
   cancel(): void {
-    this.hub.cancelIncoming("Cancelled on the PC");
+    this.hub.cancelIncoming("Cancelled on the other device");
     // Keep the card only if it has news: files that fully arrived and were saved.
     const t = this.getSnapshot().transfer;
     const keptInZip = t?.target?.kind === "download" && t.target.archive;
@@ -266,7 +269,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
   }
 
   cancelSend(): void {
-    this.hub.cancelOutgoing("Cancelled on the PC");
+    this.hub.cancelOutgoing("Cancelled on the other device");
     this.hub.dismissOutgoing();
   }
 
@@ -312,7 +315,7 @@ export class ReceiverSession extends Store<ReceiverSnapshot> {
     this.disposed = true;
     this.clearAwayTimer();
     this.stopPathWatch?.();
-    this.hub.endAll("The PC closed QRdrop");
+    this.hub.endAll("The other device closed the page");
     this.hub.dispose();
     this.peer?.close();
     this.signaling?.close();

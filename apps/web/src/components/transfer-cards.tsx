@@ -21,8 +21,6 @@ function useElapsedSince(active: boolean): number {
 
 interface OutgoingCardProps {
   view: OutgoingView;
-  /** "PC", "iPhone": the device receiving. */
-  peer: string;
   progress(): { done: number; total: number } | null;
   onCancel(): void;
   onRetry(): void;
@@ -34,7 +32,7 @@ interface OutgoingCardProps {
 }
 
 /** Progress and outcome of files this device is sending. Remount (via `key`) per state. */
-export function OutgoingCard({ view: t, peer, progress, onCancel, onRetry, onDismiss, testPrefix, doneLabel = "Done" }: OutgoingCardProps) {
+export function OutgoingCard({ view: t, progress, onCancel, onRetry, onDismiss, testPrefix, doneLabel = "Done" }: OutgoingCardProps) {
   const moving = t.state === "sending" || t.state === "finishing" || t.state === "interrupted";
   const live = useLiveProgress(progress, moving);
   const stuck = useElapsedSince(t.state === "interrupted") > STUCK_AFTER_MS && t.state === "interrupted";
@@ -45,7 +43,7 @@ export function OutgoingCard({ view: t, peer, progress, onCancel, onRetry, onDis
   if (t.state === "awaiting-accept") {
     return (
       <Card center testId={testId}>
-        <Spinner label={`Waiting for ${peer} to accept…`} />
+        <Spinner label="Waiting for the other device to accept…" />
         <FileList files={rows} limit={3} />
         <button className="btn btn-quiet btn-block" data-testid={`${testPrefix}-cancel`} onClick={onCancel}>
           Cancel
@@ -89,7 +87,7 @@ export function OutgoingCard({ view: t, peer, progress, onCancel, onRetry, onDis
     <Card center tone={normal ? "info" : "error"} testId={testId}>
       <Hero
         icon={<AlertIcon size={26} />}
-        title={declined ? `${peer} declined` : cancelled ? `Cancelled on your ${peer}` : "Stopped"}
+        title={declined ? "Declined on the other device" : cancelled ? "Cancelled on the other device" : "Stopped"}
         sub={normal ? undefined : t.detail}
       />
       <div className={`actions${normal ? " single" : ""}`}>

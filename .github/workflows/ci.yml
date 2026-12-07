@@ -27,7 +27,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm --filter @qrdrop/web exec playwright install --with-deps chromium webkit firefox
+      - run: pnpm --filter @qrsendr/web exec playwright install --with-deps chromium webkit firefox
       - run: pnpm test:e2e
         env:
           CI: "1"
@@ -64,10 +64,10 @@ jobs:
       - name: Build the site
         run: pnpm build
         env:
-          QRDROP_SITE_URL: ${{ vars.SITE_URL }}
+          QRSENDR_SITE_URL: ${{ vars.SITE_URL }}
       - name: Deploy the Worker
         working-directory: apps/signal
         run: pnpm exec wrangler deploy --var "ALLOWED_ORIGINS:${{ vars.SITE_URL }}"
-      - run: pnpm --filter @qrdrop/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @qrsendr/web exec playwright install --with-deps chromium
       - name: Smoke test the live site
-        run: pnpm --filter @qrdrop/web smoke "${{ vars.SITE_URL }}"
+        run: pnpm --filter @qrsendr/web smoke "${{ vars.SITE_URL }}"

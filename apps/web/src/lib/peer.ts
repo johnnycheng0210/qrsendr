@@ -52,7 +52,7 @@ type Signal =
   | { kind: "restart"; force?: boolean }
   | { kind: "candidate"; sid: string; candidate: RTCIceCandidateInit | null };
 
-const CHANNEL_LABEL = "qrdrop";
+const CHANNEL_LABEL = "qrsendr";
 
 export class PeerLink {
   private pc: RTCPeerConnection | null = null;
@@ -134,7 +134,7 @@ export class PeerLink {
       if (pc !== this.pc) return;
       this.handlers.sendSignal({ kind: "offer", sid: this.sid, sdp: pc.localDescription!.sdp });
     } catch (err) {
-      console.error("[qrdrop] creating offer failed", err);
+      console.error("[qrsendr] creating offer failed", err);
       this.setState("disconnected");
     }
   }
@@ -207,7 +207,7 @@ export class PeerLink {
           return;
       }
     } catch (err) {
-      console.warn("[qrdrop] signal handling failed", err);
+      console.warn("[qrsendr] signal handling failed", err);
     }
   }
 
@@ -321,7 +321,7 @@ export class PeerLink {
       if (pc !== this.pc) return;
       this.handlers.sendSignal({ kind: "offer", sid: this.sid, sdp: pc.localDescription!.sdp, iceRestart: true });
     } catch (err) {
-      console.warn("[qrdrop] ICE restart failed; rebuilding the connection", err);
+      console.warn("[qrsendr] ICE restart failed; rebuilding the connection", err);
       if (pc === this.pc) this.restart();
     }
   }
@@ -354,7 +354,7 @@ export class PeerLink {
       try {
         await pc.addIceCandidate(candidate);
       } catch (err) {
-        console.warn("[qrdrop] bad ICE candidate", err);
+        console.warn("[qrsendr] bad ICE candidate", err);
       }
     }
   }

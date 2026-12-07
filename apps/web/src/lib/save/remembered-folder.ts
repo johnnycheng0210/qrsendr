@@ -3,7 +3,7 @@
  * in localStorage, but they can be stored in IndexedDB. Chrome then only asks
  * to confirm access (one click) instead of showing the picker again.
  */
-const DB = "qrdrop";
+const DB = "qrsendr";
 const STORE = "settings";
 const KEY = "folder";
 

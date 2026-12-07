@@ -255,9 +255,9 @@ export class ZipStream {
   }
 }
 
-/** "QRdrop 2026-11-18 14.32 (5 files).zip" */
+/** "QRsendr 2026-11-18 14.32 (5 files).zip" */
 export function archiveName(count: number, now = Date.now()): string {
   const d = new Date(now);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `QRdrop ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())} (${count} files).zip`;
+  return `QRsendr ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())} (${count} files).zip`;
 }

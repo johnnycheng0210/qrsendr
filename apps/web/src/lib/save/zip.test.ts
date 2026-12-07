@@ -37,7 +37,7 @@ const random = (n: number, seed: number) => {
 function pythonCheck(bytes: Uint8Array): { name: string; size: number; crc: number }[] | null {
   const probe = spawnSync("python3", ["-c", "print(1)"]);
   if (probe.status !== 0) return null;
-  const dir = mkdtempSync(join(tmpdir(), "qrdrop-zip-"));
+  const dir = mkdtempSync(join(tmpdir(), "qrsendr-zip-"));
   try {
     const path = join(dir, "t.zip");
     writeFileSync(path, bytes);
@@ -99,6 +99,6 @@ describe("ZipStream", () => {
 
 describe("archiveName", () => {
   it("names the archive by date and count", () => {
-    expect(archiveName(5, new Date(2026, 10, 18, 14, 32).getTime())).toBe("QRdrop 2026-11-18 14.32 (5 files).zip");
+    expect(archiveName(5, new Date(2026, 10, 18, 14, 32).getTime())).toBe("QRsendr 2026-11-18 14.32 (5 files).zip");
   });
 });

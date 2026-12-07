@@ -7,7 +7,7 @@ const MB = 1024 * 1024;
 async function phoneReceived(phone: Page): Promise<Record<string, { size: number; sha256: string }>> {
   return phone.evaluate(async (segment) => {
     const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
-    const files: File[] = (window as any).__qrdrop.getSnapshot().received;
+    const files: File[] = (window as any).__qrsendr.getSnapshot().received;
     const out: Record<string, { size: number; sha256: string }> = {};
     for (const file of files) {
       const digests: string[] = [];
@@ -25,9 +25,9 @@ test.describe("PC → phone", () => {
     const sent = [files.create("presentation.pdf", 2 * MB + 5), files.create("holiday.mov", 30 * MB), files.create("empty.txt", 0)];
     await pair(pc, phone);
     await pc.getByTestId("pc-pick").setInputFiles(sent.map((f) => f.path));
-    await expect(pc.getByTestId("pc-send-awaiting-accept")).toContainText("Waiting for iPhone");
+    await expect(pc.getByTestId("pc-send-awaiting-accept")).toContainText("Waiting for the other device");
     const offer = phone.getByTestId("phone-incoming");
-    await expect(offer).toContainText("From PC");
+    await expect(offer).toContainText("Incoming");
     await expect(offer).toContainText("3 files");
     await phone.getByTestId("phone-accept").click();
     await expect(phone.getByTestId("phone-recv-complete")).toContainText("Received 3 files");
@@ -41,7 +41,7 @@ test.describe("PC → phone", () => {
     await pair(pc, phone);
     await pc.getByTestId("pc-pick").setInputFiles([f.path]);
     await phone.getByTestId("phone-decline").click();
-    await expect(pc.getByTestId("pc-send-rejected")).toContainText("iPhone declined");
+    await expect(pc.getByTestId("pc-send-rejected")).toContainText("Declined on the other device");
   });
 
   test("dropping files onto the PC page sends them", async ({ pc, phone }) => {
@@ -78,8 +78,8 @@ test.describe("PC → phone", () => {
     await pair(pc, phone);
     await pc.getByTestId("pc-pick").setInputFiles([big.path]);
     await phone.getByTestId("phone-accept").click();
-    await expect.poll(() => phone.evaluate(() => (window as any).__qrdrop.incomingProgress()?.done ?? 0), { timeout: 30_000 }).toBeGreaterThan(25 * MB);
-    await phone.evaluate(() => (window as any).__qrdrop.simulateDrop());
+    await expect.poll(() => phone.evaluate(() => (window as any).__qrsendr.incomingProgress()?.done ?? 0), { timeout: 30_000 }).toBeGreaterThan(25 * MB);
+    await phone.evaluate(() => (window as any).__qrsendr.simulateDrop());
     await expect(phone.getByTestId("phone-recv-complete")).toBeVisible({ timeout: 60_000 });
     expect(await phoneReceived(phone)).toEqual({ [big.name]: { size: big.size, sha256: big.sha256 } });
   });

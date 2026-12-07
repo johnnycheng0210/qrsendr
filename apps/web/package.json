@@ -1,5 +1,5 @@
 {
-  "name": "@qrdrop/web",
+  "name": "@qrsendr/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
-    "@qrdrop/protocol": "workspace:*",
+    "@qrsendr/protocol": "workspace:*",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

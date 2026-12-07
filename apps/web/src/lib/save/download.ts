@@ -6,14 +6,14 @@
  * Blob and download that, which needs the whole file in memory (browsers page
  * large Blobs to disk, but this is the last resort).
  */
-import type { FileEntry, FileSink, SinkFactory } from "@qrdrop/protocol";
+import type { FileEntry, FileSink, SinkFactory } from "@qrsendr/protocol";
 import { sanitizeFileName, splitExtension } from "./names.ts";
 import { archiveName, ZipStream, zipSize } from "./zip.ts";
 
 export type DownloadMode = "stream" | "blob";
 
 const SW_URL = "/sw.js";
-const DOWNLOAD_PREFIX = "/__qrdrop/dl/";
+const DOWNLOAD_PREFIX = "/__qrsendr/dl/";
 
 let registration: Promise<ServiceWorkerRegistration | null> | null = null;
 
@@ -26,7 +26,7 @@ export function prepareStreamDownloads(): Promise<ServiceWorkerRegistration | nu
       const ready = await navigator.serviceWorker.ready;
       return ready.active ? ready : null;
     } catch (err) {
-      console.warn("[qrdrop] service worker unavailable; using Blob downloads", err);
+      console.warn("[qrsendr] service worker unavailable; using Blob downloads", err);
       return null;
     }
   })();

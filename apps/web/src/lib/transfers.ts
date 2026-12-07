@@ -15,7 +15,7 @@ import {
   type ReceiverState,
   type SenderState,
   type SinkFactory,
-} from "@qrdrop/protocol";
+} from "@qrsendr/protocol";
 import { randomId } from "./peer.ts";
 
 export interface OutgoingView {
@@ -115,7 +115,7 @@ export class TransferHub {
         this.router.handleMessage(event.data);
       } catch (err) {
         if (!(err instanceof ProtocolError)) throw err;
-        console.warn("[qrdrop] protocol error from peer:", err.message);
+        console.warn("[qrsendr] protocol error from peer:", err.message);
       }
     };
     this.router.attach(channel);

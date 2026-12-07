@@ -18,7 +18,7 @@ test.describe("search", () => {
       const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
       expect(ld["@graph"].map((n: { "@type": string }) => n["@type"])).toEqual(["HowTo", "FAQPage"]);
       expect(await page.locator("details").count()).toBe(p.faq.length);
-      await expect(page.getByRole("link", { name: "Open QRdrop" }).first()).toHaveAttribute("href", "/");
+      await expect(page.getByRole("link", { name: "Open QRsendr" }).first()).toHaveAttribute("href", "/");
       expect(errors).toEqual([]);
       await context.close();
     });

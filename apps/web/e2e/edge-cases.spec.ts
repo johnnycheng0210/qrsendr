@@ -5,8 +5,8 @@
 import { expect, expectPcTransferComplete, openReceiver, pair, receivedFolder, test } from "./fixtures.ts";
 
 const MB = 1024 * 1024;
-const hook = (page: import("@playwright/test").Page, fn: string) => page.evaluate((f) => (window as any).__qrdrop[f](), fn);
-const pcReceived = (pc: import("@playwright/test").Page) => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0);
+const hook = (page: import("@playwright/test").Page, fn: string) => page.evaluate((f) => (window as any).__qrsendr[f](), fn);
+const pcReceived = (pc: import("@playwright/test").Page) => pc.evaluate(() => (window as any).__qrsendr.progress()?.received ?? 0);
 
 test("cancelling on the phone while the link is down still reaches the PC", async ({ pc, phone, files }) => {
   const video = files.create("IMG_0700.MOV", 100 * MB);
@@ -27,7 +27,7 @@ test("if the phone page reloads mid-transfer, the PC stops waiting for it", asyn
   await pc.getByTestId("accept-folder").click();
   await expect.poll(() => pcReceived(pc), { timeout: 30_000 }).toBeGreaterThan(10 * MB);
   await phone.reload(); // the phone page (and the file it was sending) is gone
-  await expect(phone.getByText("Connected to PC")).toBeVisible();
+  await expect(phone.getByText("Connected to computer")).toBeVisible();
   await expect(pc.getByTestId("transfer-rejected")).toContainText("no longer has this transfer", { timeout: 30_000 });
 });
 
@@ -66,7 +66,7 @@ test("if the PC never connects after the scan, the phone explains instead of spi
   const url = await openReceiver(pc);
   await phone.goto(url);
   await expect(phone.getByTestId("connecting")).toBeVisible();
-  await expect(phone.getByTestId("unreachable")).toContainText("Can't reach your PC", { timeout: 25_000 });
+  await expect(phone.getByTestId("unreachable")).toContainText("Can't reach the other device", { timeout: 25_000 });
 });
 
 test("declining folder access gives a clear way forward", async ({ pc, phone, files }) => {

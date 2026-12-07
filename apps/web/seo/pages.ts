@@ -4,7 +4,7 @@
  * these pages describe exactly what the app does.
  */
 
-export const SITE_NAME = "QRdrop";
+export const SITE_NAME = "QRsendr";
 
 export interface SeoPage {
   slug: string;
@@ -26,40 +26,40 @@ const common = {
 export const pages: SeoPage[] = [
   {
     slug: "airdrop-for-windows",
-    title: "AirDrop for Windows: send photos from iPhone to PC | QRdrop",
+    title: "AirDrop for Windows: send photos from iPhone to PC | QRsendr",
     description:
       "An AirDrop alternative for Windows. Send photos, videos and files from your iPhone to your PC by scanning a QR code. Free, no app, no cable, nothing uploaded.",
     h1: "AirDrop for Windows, without the app",
     intro:
-      "AirDrop only works between Apple devices. QRdrop gives you the same quick, wireless transfer between an iPhone and a Windows PC, right in the browser: scan a code and your photos arrive on your PC over Wi‑Fi.",
+      "AirDrop only works between Apple devices. QRsendr gives you the same quick, wireless transfer between an iPhone and a Windows PC, right in the browser: scan a code and your photos arrive on your PC over Wi‑Fi.",
     steps: [
-      ["Open QRdrop on your Windows PC", "in Chrome or Edge. A QR code appears."],
+      ["Open QRsendr on your Windows PC", "in Chrome or Edge. A QR code appears."],
       ["Scan the code with your iPhone's Camera", "and tap the link. No app to install."],
       ["Pick photos, videos or files", "then accept them on your PC. They save to Downloads or a folder you choose."],
     ],
     points: [
       ["Works like AirDrop", "Nearby, wireless, and fast, because it never leaves your network."],
-      ["Original quality", "QRdrop never compresses your files. Big 4K videos are fine."],
+      ["Original quality", "QRsendr never compresses your files. Big 4K videos are fine."],
       ["Both ways", "Send files from your PC to your iPhone too."],
       ["Private", common.privacy],
     ],
     faq: [
-      ["Is this the real AirDrop?", "No. AirDrop is Apple's and only works between Apple devices. QRdrop is an independent web app that does the same job between an iPhone and a Windows PC."],
+      ["Is this the real AirDrop?", "No. AirDrop is Apple's and only works between Apple devices. QRsendr is an independent web app that does the same job between an iPhone and a Windows PC."],
       ["Do I need to install anything?", "No. It runs in your browser on both devices. Open the page on your PC and scan the code with your iPhone's Camera app."],
       ["Do both devices need to be on the same Wi‑Fi?", "Yes, for the fastest, direct transfer. Guest Wi‑Fi that isolates devices can block it; your phone's hotspot works instead."],
-      ["Why do my HEIC photos arrive as JPEG?", "That's iPhone's photo picker converting them for compatibility. Use “Files” in QRdrop, or Settings › Camera › Formats › Most Compatible, to avoid conversion."],
+      ["Why do my HEIC photos arrive as JPEG?", "That's iPhone's photo picker converting them for compatibility. Use “Files” in QRsendr, or Settings › Camera › Formats › Most Compatible, to avoid conversion."],
     ],
   },
   {
     slug: "iphone-to-pc",
-    title: "Transfer photos from iPhone to PC without a cable | QRdrop",
+    title: "Transfer photos from iPhone to PC without a cable | QRsendr",
     description:
       "Move photos and videos from your iPhone to your Windows PC wirelessly. Scan a QR code, pick your photos, done. Free, original quality, nothing uploaded.",
     h1: "Transfer photos from iPhone to PC, wirelessly",
     intro:
-      "No cable, no iTunes, no cloud upload. QRdrop moves photos and videos from your iPhone straight to your PC over your Wi‑Fi. Open it on your PC, scan the code, pick your photos.",
+      "No cable, no iTunes, no cloud upload. QRsendr moves photos and videos from your iPhone straight to your PC over your Wi‑Fi. Open it on your PC, scan the code, pick your photos.",
     steps: [
-      ["Open QRdrop on your PC", "A QR code appears."],
+      ["Open QRsendr on your PC", "A QR code appears."],
       ["Scan it with your iPhone's Camera", "and tap the link."],
       ["Choose photos & videos", "and accept them on your PC."],
     ],
@@ -70,22 +70,22 @@ export const pages: SeoPage[] = [
       ["Private", common.privacy],
     ],
     faq: [
-      ["Do I need iCloud or iTunes?", "No. QRdrop sends files directly from your iPhone to your PC. Nothing is uploaded to iCloud or any other cloud."],
+      ["Do I need iCloud or iTunes?", "No. QRsendr sends files directly from your iPhone to your PC. Nothing is uploaded to iCloud or any other cloud."],
       ["Can I send many photos at once?", "Yes. Select as many as you like; large selections are sent in parts automatically."],
-      ["What if my phone locks during a big transfer?", "Unlock it and keep QRdrop open: the transfer continues from where it stopped."],
-      ["Does it work on Mac too?", "Yes. Open QRdrop in Chrome, Edge or Firefox on any computer."],
+      ["What if my phone locks during a big transfer?", "Unlock it and keep QRsendr open: the transfer continues from where it stopped."],
+      ["Does it work on Mac too?", "Yes. Open QRsendr in Chrome, Edge or Firefox on any computer."],
     ],
   },
   {
     slug: "android-to-pc",
-    title: "Send photos from Android to PC wirelessly | QRdrop",
+    title: "Send photos from Android to PC wirelessly | QRsendr",
     description:
       "Transfer photos, videos and files from your Android phone to your PC without a cable or app. Scan a QR code and send over Wi‑Fi. Free and private.",
     h1: "Send photos from Android to PC, no cable",
     intro:
-      "QRdrop moves photos, videos and files from your Android phone to your PC over Wi‑Fi. Nothing to install: open it on your PC, scan the code with your phone, pick your files.",
+      "QRsendr moves photos, videos and files from your Android phone to your PC over Wi‑Fi. Nothing to install: open it on your PC, scan the code with your phone, pick your files.",
     steps: [
-      ["Open QRdrop on your PC", "A QR code appears."],
+      ["Open QRsendr on your PC", "A QR code appears."],
       ["Scan it with your Android camera", "or Google Lens, and open the link in Chrome."],
       ["Pick photos or files", "and accept them on your PC."],
     ],
@@ -103,14 +103,14 @@ export const pages: SeoPage[] = [
   },
   {
     slug: "pc-to-iphone",
-    title: "Send files from PC to iPhone wirelessly | QRdrop",
+    title: "Send files from PC to iPhone wirelessly | QRsendr",
     description:
       "Send photos, videos and documents from your PC to your iPhone or Android phone over Wi‑Fi. Drag files onto the page, scan, done. Free, no app.",
     h1: "Send files from your PC to your iPhone",
     intro:
-      "Drop files onto QRdrop on your PC and they appear on your phone. Save them to Photos or Files from there. Works with iPhone and Android, nothing to install.",
+      "Drop files onto QRsendr on your PC and they appear on your phone. Save them to Photos or Files from there. Works with iPhone and Android, nothing to install.",
     steps: [
-      ["Open QRdrop on your PC and scan the code", "with your phone."],
+      ["Open QRsendr on your PC and scan the code", "with your phone."],
       ["Drop files onto the page", "or click “Send files”."],
       ["Accept on your phone", "then save to Photos or Files."],
     ],
@@ -120,7 +120,7 @@ export const pages: SeoPage[] = [
       ["Private", common.privacy],
     ],
     faq: [
-      ["Where do the files go on my iPhone?", "QRdrop opens the share sheet so you can “Save Images” to Photos or “Save to Files”."],
+      ["Where do the files go on my iPhone?", "QRsendr opens the share sheet so you can “Save Images” to Photos or “Save to Files”."],
       ["Can I send documents, not just photos?", "Yes, any file type."],
     ],
   },

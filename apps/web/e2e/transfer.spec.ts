@@ -25,7 +25,7 @@ test.describe("pairing", () => {
   test("a used QR code can't be used by a second phone", async ({ pc, phone, phoneBrowser }) => {
     const url = await openReceiver(pc);
     await phone.goto(url);
-    await expect(phone.getByText("Connected to PC")).toBeVisible();
+    await expect(phone.getByText("Connected to computer")).toBeVisible();
     const other = await phoneBrowser.newPage();
     await other.goto(url);
     await expect(other.getByTestId("ended")).toContainText("This code was already used");
@@ -57,7 +57,7 @@ test.describe("transfer", () => {
     await expect(phone.getByTestId("send-awaiting-accept")).toBeVisible();
 
     const incoming = pc.getByTestId("incoming");
-    await expect(incoming).toContainText("From iPhone");
+    await expect(incoming).toContainText("Incoming");
     await expect(incoming).toContainText("5 files");
     await expect(incoming).toContainText("IMG_0001.HEIC");
     await pc.getByTestId("accept-folder").click();
@@ -93,7 +93,7 @@ test.describe("transfer", () => {
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([f.path]);
     await pc.getByTestId("decline").click();
-    await expect(phone.getByTestId("send-rejected")).toContainText("PC declined");
+    await expect(phone.getByTestId("send-rejected")).toContainText("Declined on the other device");
     expect(await receivedFolder(pc)).toEqual({});
   });
 
@@ -104,7 +104,7 @@ test.describe("transfer", () => {
     await pc.getByTestId("accept-folder").click();
     await expect(phone.getByTestId("send-sending")).toBeVisible();
     await phone.getByTestId("send-cancel").click();
-    await expect(pc.getByTestId("transfer-rejected")).toContainText("Cancelled on your iPhone");
+    await expect(pc.getByTestId("transfer-rejected")).toContainText("Cancelled on the other device");
     await expect.poll(async () => Object.keys(await receivedFolder(pc))).toEqual([]);
   });
 
@@ -119,9 +119,9 @@ test.describe("transfer", () => {
       await pc.getByTestId("accept-download").click();
       const done = pc.getByTestId("transfer-complete");
       await expect(done).toContainText("Saved 3 files");
-      await expect(done).toContainText(/Downloads › QRdrop .* \(3 files\)\.zip/);
+      await expect(done).toContainText(/Downloads › QRsendr .* \(3 files\)\.zip/);
       await expect.poll(() => all.length).toBe(1); // exactly one download
-      expect(all[0]!.suggestedFilename()).toMatch(/^QRdrop .*\(3 files\)\.zip$/);
+      expect(all[0]!.suggestedFilename()).toMatch(/^QRsendr .*\(3 files\)\.zip$/);
       const zip = readZip(await all[0]!.path());
       expect([...zip.keys()]).toEqual(sent.map((f) => f.name));
       for (const f of sent) expect(sha256Buffer(zip.get(f.name)!), f.name).toBe(f.sha256);
@@ -148,10 +148,10 @@ test.describe("resilience", () => {
     await phone.getByTestId("pick-files").setInputFiles([video.path]);
     await pc.getByTestId("accept-folder").click();
     await expect(phone.getByTestId("send-sending")).toBeVisible();
-    await expect.poll(() => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(30 * MB);
+    await expect.poll(() => pc.evaluate(() => (window as any).__qrsendr.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(30 * MB);
 
-    const before = await pc.evaluate(() => (window as any).__qrdrop.progress().received as number);
-    await phone.evaluate(() => (window as any).__qrdrop.simulateDrop());
+    const before = await pc.evaluate(() => (window as any).__qrsendr.progress().received as number);
+    await phone.evaluate(() => (window as any).__qrsendr.simulateDrop());
     await expectPcTransferComplete(pc);
     await expect(phone.getByTestId("send-complete")).toBeVisible();
     expect(before).toBeLessThan(video.size);
@@ -163,8 +163,8 @@ test.describe("resilience", () => {
     await pair(pc, phone);
     await phone.getByTestId("pick-files").setInputFiles([video.path]);
     await pc.getByTestId("accept-folder").click();
-    await expect.poll(() => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(20 * MB);
-    await pc.evaluate(() => (window as any).__qrdrop.simulateDrop());
+    await expect.poll(() => pc.evaluate(() => (window as any).__qrsendr.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(20 * MB);
+    await pc.evaluate(() => (window as any).__qrsendr.simulateDrop());
     await expectPcTransferComplete(pc);
     expectFolderMatches(await receivedFolder(pc), [video]);
   });
@@ -175,8 +175,8 @@ test.describe("resilience", () => {
     await phone.getByTestId("pick-files").setInputFiles([video.path]);
     await pc.getByTestId("accept-folder").click();
     for (const threshold of [15, 45, 80]) {
-      await expect.poll(() => pc.evaluate(() => (window as any).__qrdrop.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(threshold * MB);
-      await phone.evaluate(() => (window as any).__qrdrop.simulateDrop());
+      await expect.poll(() => pc.evaluate(() => (window as any).__qrsendr.progress()?.received ?? 0), { timeout: 30_000 }).toBeGreaterThan(threshold * MB);
+      await phone.evaluate(() => (window as any).__qrsendr.simulateDrop());
     }
     await expectPcTransferComplete(pc);
     expectFolderMatches(await receivedFolder(pc), [video]);
@@ -208,8 +208,8 @@ test.describe("resilience", () => {
     await phone.goto(url);
     await expect(pc.getByTestId("blocked")).toBeVisible({ timeout: 30_000 });
     await expect(pc.getByTestId("blocked")).toContainText("blocking the connection");
-    await expect(pc.getByTestId("hotspot-tip")).toContainText("Connect this PC");
-    await expect(phone.getByTestId("hotspot-tip")).toContainText("Connect your PC", { timeout: 30_000 });
+    await expect(pc.getByTestId("hotspot-tip")).toContainText("Connect this computer");
+    await expect(phone.getByTestId("hotspot-tip")).toContainText("Connect your computer", { timeout: 30_000 });
     // Both have a way out besides "Try again". The phone leaving also resets the PC to a fresh code.
     await expect(pc.getByTestId("start-over")).toBeVisible();
     await phone.getByTestId("cancel-blocked").click();
@@ -229,7 +229,7 @@ test.describe("QR code lifetime", () => {
     await phone.goto(first!);
     await expect(phone.getByTestId("ended")).toBeVisible();
     await phone.goto(second!);
-    await expect(phone.getByText("Connected to PC")).toBeVisible();
+    await expect(phone.getByText("Connected to computer")).toBeVisible();
   });
 });
 
@@ -245,14 +245,14 @@ test.describe("pairing lifecycle", () => {
     await pair(pc, phone);
     await pc.reload();
     await expect(pc.getByText("Connected to iPhone")).toBeVisible();
-    await expect(phone.getByText("Connected to PC")).toBeVisible();
+    await expect(phone.getByText("Connected to computer")).toBeVisible();
     await expect(pc.getByTestId("waiting")).toHaveCount(0); // no new QR code needed
   });
 
   test("reloading the phone page keeps the same pairing", async ({ pc, phone, files }) => {
     await pair(pc, phone);
     await phone.reload();
-    await expect(phone.getByText("Connected to PC")).toBeVisible();
+    await expect(phone.getByText("Connected to computer")).toBeVisible();
     await expect(pc.getByText("Connected to iPhone")).toBeVisible();
     const f = files.create("after-reload.jpg", 50_000);
     await phone.getByTestId("pick-files").setInputFiles([f.path]);
@@ -264,14 +264,14 @@ test.describe("pairing lifecycle", () => {
     await pair(pc, phone);
     const firstUrl = phone.url();
     await pc.getByTestId("pair-new").click();
-    await expect(phone.getByTestId("ended")).toContainText("Disconnected by the PC");
+    await expect(phone.getByTestId("ended")).toContainText("Disconnected by the other device");
     const nextUrl = await pc.getByTestId("join-url").textContent();
     expect(nextUrl).not.toBe(firstUrl);
     const second = await phoneBrowser.newPage();
     await second.goto(nextUrl!);
-    await expect(second.getByText("Connected to PC")).toBeVisible();
-    // This second page has a desktop user agent, so the PC names it generically.
-    await expect(pc.getByText("Connected to phone")).toBeVisible();
+    await expect(second.getByText("Connected to computer")).toBeVisible();
+    // This second page has a desktop user agent: named by its OS (WebKit's says Mac), or "computer".
+    await expect(pc.getByText(/Connected to (computer|Mac)/)).toBeVisible();
     await second.close();
   });
 

@@ -31,14 +31,14 @@ export interface TestFixtures {
 // this machine and multicast DNS may not work in CI containers, so expose them.
 const CHROMIUM_ARGS = ["--disable-features=WebRtcHideLocalIpsWithMdns"];
 /** Marks a browser's root process so tests can find it in /proc (Chromium ignores unknown switches). */
-const roleArg = (role: "pc" | "phone") => `--qrdrop-role=${role}`;
+const roleArg = (role: "pc" | "phone") => `--qrsendr-role=${role}`;
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   senderBrowser: ["webkit", { option: true, scope: "worker" }],
   phoneBrowser: [
     async ({ senderBrowser }, use) => {
-      // QRDROP_ROLE tags the browser's processes so tests can measure their memory.
-      const env = { ...process.env, QRDROP_ROLE: "phone" } as Record<string, string>;
+      // QRSENDR_ROLE tags the browser's processes so tests can measure their memory.
+      const env = { ...process.env, QRSENDR_ROLE: "phone" } as Record<string, string>;
       const browser = senderBrowser === "webkit" ? await webkit.launch({ env }) : await chromium.launch({ args: [...CHROMIUM_ARGS, roleArg("phone")], env });
       await use(browser);
       await browser.close();
@@ -46,12 +46,12 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     { scope: "worker" },
   ],
   pcProfileDir: async ({}, use) => {
-    const dir = mkdtempSync(join(tmpdir(), "qrdrop-pc-profile-"));
+    const dir = mkdtempSync(join(tmpdir(), "qrsendr-pc-profile-"));
     await use(dir);
     rmSync(dir, { recursive: true, force: true });
   },
   pcContext: async ({ pcProfileDir, baseURL }, use) => {
-    const env = { ...process.env, QRDROP_ROLE: "pc" } as Record<string, string>;
+    const env = { ...process.env, QRSENDR_ROLE: "pc" } as Record<string, string>;
     const context = await chromium.launchPersistentContext(pcProfileDir, { args: [...CHROMIUM_ARGS, roleArg("pc")], baseURL, acceptDownloads: true, env });
     await use(context);
     await context.close();
@@ -142,7 +142,7 @@ class SegmentHasher {
 }
 
 export class TestFiles {
-  readonly dir = mkdtempSync(join(tmpdir(), "qrdrop-e2e-"));
+  readonly dir = mkdtempSync(join(tmpdir(), "qrsendr-e2e-"));
 
   /** A file of `size` random bytes (written in 4 MiB pieces, so any size works). */
   create(name: string, size: number): TestFile {
@@ -185,7 +185,7 @@ export function sha256File(path: string): Promise<string> {
 
 // ---- flows -----------------------------------------------------------------
 
-/** Open QRdrop on the PC and return the link encoded in the QR code. */
+/** Open QRsendr on the PC and return the link encoded in the QR code. */
 export async function openReceiver(pc: Page, query = ""): Promise<string> {
   await pc.goto(`/${query}`);
   await expect(pc.getByTestId("qr").locator("svg")).toBeVisible();
@@ -199,7 +199,7 @@ export async function pair(pc: Page, phone: Page, query = ""): Promise<number> {
   const url = await openReceiver(pc, query);
   const started = Date.now();
   await phone.goto(url);
-  await expect(phone.getByText("Connected to PC")).toBeVisible();
+  await expect(phone.getByText("Connected to computer")).toBeVisible();
   await expect(pc.getByText("Connected to iPhone")).toBeVisible();
   return Date.now() - started;
 }
@@ -243,7 +243,7 @@ export async function expectPcTransferComplete(pc: Page, timeout = 60_000): Prom
   if (id !== "transfer-complete") throw new Error(`transfer ended as ${id}: ${await outcome.locator("h2").textContent()}`);
 }
 
-/** Read a ZIP archive (stored entries, as QRdrop writes them) → name → bytes. Checks each CRC. */
+/** Read a ZIP archive (stored entries, as QRsendr writes them) → name → bytes. Checks each CRC. */
 export function readZip(path: string): Map<string, Buffer> {
   const buf = readFileSync(path);
   const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));

@@ -12,7 +12,7 @@ export function HotspotTip({ side }: { side: "pc" | "phone" }) {
       <p className="tip-title">Use your phone's hotspot</p>
       <ol>
         <li>Turn on the hotspot on your phone{where ? ` (${where})` : ""}.</li>
-        <li>Connect {side === "pc" ? "this PC" : "your PC"} to it.</li>
+        <li>Connect {side === "pc" ? "this computer" : "your computer"} to it.</li>
         <li>Then try again below.</li>
       </ol>
       <p className="small muted">Files still go directly between your devices.</p>

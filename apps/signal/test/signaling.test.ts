@@ -9,14 +9,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const ORIGIN = "https://qrdrop.example";
+const ORIGIN = "https://qrsendr.example";
 const MAIN_PORT = 8821;
 const SHORT_PORT = 8822;
 
 /** One `wrangler dev` instance with the given vars. */
 async function startWorker(port: number, vars: Record<string, string>): Promise<ChildProcess> {
   const args = ["exec", "wrangler", "dev", "--port", String(port), "--ip", "127.0.0.1", "--inspector-port", String(port + 100)];
-  args.push("--persist-to", mkdtempSync(join(tmpdir(), "qrdrop-signal-")), "--show-interactive-dev-session=false", "--log-level", "error");
+  args.push("--persist-to", mkdtempSync(join(tmpdir(), "qrsendr-signal-")), "--show-interactive-dev-session=false", "--log-level", "error");
   for (const [k, v] of Object.entries(vars)) args.push("--var", `${k}:${v}`);
   const child = spawn("pnpm", args, { cwd: join(import.meta.dirname, ".."), env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: "ignore" });
   for (let i = 0; i < 300; i++) {

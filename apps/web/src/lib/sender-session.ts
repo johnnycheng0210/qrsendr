@@ -32,6 +32,8 @@ export interface SenderSnapshot {
   queued: { count: number; bytes: number };
   /** The phone itself has no network (Wi‑Fi off, airplane mode). */
   offline: boolean;
+  /** What the other device calls itself ("Windows PC", "Mac"), once it said hello. */
+  peerDevice: string | null;
 }
 
 /** If the PC hasn't re-offered this long after we're back, ask it to. */
@@ -55,7 +57,7 @@ export class SenderSession extends Store<SenderSnapshot> {
   });
 
   constructor(private readonly roomId: string) {
-    super({ phase: "joining", signaling: "connecting", error: null, path: null, transfer: null, incoming: null, received: [], queued: { count: 0, bytes: 0 }, offline: !navigator.onLine });
+    super({ phase: "joining", signaling: "connecting", error: null, path: null, transfer: null, incoming: null, received: [], queued: { count: 0, bytes: 0 }, offline: !navigator.onLine, peerDevice: null });
   }
 
   async start(): Promise<void> {
@@ -111,8 +113,12 @@ export class SenderSession extends Store<SenderSnapshot> {
               this.sayHello(); // the PC page was reloaded and lost our name
               break;
             case "signal":
+              if (msg.data.kind === "hello") {
+                if (typeof msg.data.device === "string") this.set({ peerDevice: msg.data.device.slice(0, 40) });
+                break;
+              }
               if (msg.data.kind === "bye") {
-                this.end("Disconnected by the PC");
+                this.end("Disconnected by the other device");
                 break;
               }
               this.clearNudge();
@@ -141,7 +147,7 @@ export class SenderSession extends Store<SenderSnapshot> {
 
   /** Your own cancel/decline needs no "Stopped" screen: straight back to the picker. */
   cancel(): void {
-    this.hub.cancelOutgoing("Cancelled on the phone");
+    this.hub.cancelOutgoing("Cancelled on the other device");
     this.hub.dismissOutgoing();
   }
 
@@ -174,12 +180,12 @@ export class SenderSession extends Store<SenderSnapshot> {
   }
 
   declineIncoming(): void {
-    this.hub.decline("Declined on the phone");
+    this.hub.decline("Declined on the other device");
     this.hub.dismissIncoming();
   }
 
   cancelIncoming(): void {
-    this.hub.cancelIncoming("Cancelled on the phone");
+    this.hub.cancelIncoming("Cancelled on the other device");
     this.dismissIncoming();
   }
 
@@ -234,7 +240,7 @@ export class SenderSession extends Store<SenderSnapshot> {
     window.removeEventListener("online", this.onVisibility);
     window.removeEventListener("online", this.onNetwork);
     window.removeEventListener("offline", this.onNetwork);
-    this.hub.endAll("The phone closed QRdrop");
+    this.hub.endAll("The other device closed the page");
     this.hub.dispose();
     this.peer?.close();
     this.signaling?.close();
@@ -297,7 +303,7 @@ export class SenderSession extends Store<SenderSnapshot> {
     this.set({ path: null });
     if (state === "blocked") this.set({ phase: "blocked" });
     else if (state === "disconnected" && this.roomLost) {
-      this.end("Lost contact with your PC");
+      this.end("Lost contact with the other device");
     } else if (state === "disconnected" && phase !== "ended" && phase !== "joining") {
       this.set({ phase: "reconnecting" });
       this.keepRetrying();

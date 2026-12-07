@@ -11,8 +11,8 @@ import { ScanQrButton } from "../components/QrScanner.tsx";
 import { PrivacyNote } from "../components/PrivacyNote.tsx";
 import { HotspotTip } from "../components/HotspotTip.tsx";
 
-const MEDIA_INPUT = "qrdrop-pick-media";
-const FILES_INPUT = "qrdrop-pick-files";
+const MEDIA_INPUT = "qrsendr-pick-media";
+const FILES_INPUT = "qrsendr-pick-files";
 const MOVING = new Set(["sending", "interrupted", "finishing", "awaiting-accept", "receiving", "pending"]);
 
 export function SenderPage({ roomId }: { roomId: string }) {
@@ -25,7 +25,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
   useEffect(() => {
     void session.start();
     // Test hook (drives drops/progress in e2e); not part of production builds.
-    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __qrdrop?: unknown }).__qrdrop = session;
+    if (import.meta.env.VITE_TEST_HOOKS === "1") (window as unknown as { __qrsendr?: unknown }).__qrsendr = session;
     const warn = (e: BeforeUnloadEvent) => {
       const s = session.getSnapshot();
       if (s.transfer?.state === "sending" || s.incoming?.state === "receiving" || (s.received.length > 0 && s.incoming?.state === "complete")) {
@@ -57,7 +57,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
   // goes back to the start screen, where "Scan QR code" pairs again.
   const disconnect = () => {
     const busy = MOVING.has(out?.state ?? "") || MOVING.has(inc?.state ?? "");
-    if (busy && !window.confirm("Stop the transfer and disconnect from your PC?")) return;
+    if (busy && !window.confirm("Stop the transfer and disconnect?")) return;
     leave(session);
   };
   // Blocked or ended: that screen wins over leftover transfer cards.
@@ -68,7 +68,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
       status={
         paired && (
           <ConnectionPill
-            label={snap.phase === "reconnecting" ? (snap.offline ? "Offline" : "Reconnecting…") : "Connected to PC"}
+            label={snap.phase === "reconnecting" ? (snap.offline ? "Offline" : "Reconnecting…") : snap.peerDevice ? `Connected to ${snap.peerDevice}` : "Connected"}
             path={snap.phase === "reconnecting" ? null : snap.path}
             busy={snap.phase === "reconnecting"}
           />
@@ -76,7 +76,7 @@ export function SenderPage({ roomId }: { roomId: string }) {
       }
       action={
         paired && (
-          <button className="chip" data-testid="disconnect" aria-label="Disconnect from your PC" onClick={disconnect}>
+          <button className="chip" data-testid="disconnect" aria-label="Disconnect" onClick={disconnect}>
             <CloseIcon size={16} /> Disconnect
           </button>
         )
@@ -93,7 +93,6 @@ export function SenderPage({ roomId }: { roomId: string }) {
         <OutgoingCard
           key={`${out.transferId}-${out.state}`}
           view={out}
-          peer="PC"
           progress={() => {
             const p = session.progress();
             return p && { done: p.sent, total: p.total };
@@ -147,11 +146,11 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
         </Card>
       );
     case "ended": {
-      // The PC disconnecting on purpose is a normal ending; a dead or used link is an error.
-      const byPc = snap.error === "Disconnected by the PC";
+      // The other device disconnecting on purpose is a normal ending; a dead or used link is an error.
+      const byPc = snap.error === "Disconnected by the other device";
       return (
         <Card center tone={byPc ? "info" : "error"} testId="ended">
-          <Hero icon={<AlertIcon size={26} />} title={snap.error ?? "This link no longer works."} sub="Scan the code on your PC to connect again." />
+          <Hero icon={<AlertIcon size={26} />} title={snap.error ?? "This link no longer works."} sub="Scan the QR code again to reconnect." />
           <ScanQrButton />
         </Card>
       );
@@ -159,7 +158,7 @@ function StatusCard({ snap, session }: { snap: SenderSnapshot; session: SenderSe
   }
 }
 
-/** Can't reach the PC (yet). Says why as soon as we know, and offers a way out. */
+/** Can't reach the other device (yet). Says why as soon as we know, and offers a way out. */
 function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: SenderSession }) {
   const seconds = useSecondsSinceMount();
   // Before pairing there's no header Disconnect, so the card offers the way out.
@@ -195,8 +194,8 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
     <Card center tone="error" testId="unreachable">
       <Hero
         icon={<WifiOffIcon size={26} />}
-        title="Can't reach your PC"
-        sub="Same Wi‑Fi? Is QRdrop still open?"
+        title="Can't reach the other device"
+        sub="Same Wi‑Fi? Is QRsendr still open?"
       />
       <Spinner label="Retrying…" />
       <ScanQrButton primary={false} />
@@ -212,7 +211,7 @@ function ReconnectCard({ snap, session }: { snap: SenderSnapshot; session: Sende
 function Picker() {
   return (
     <Card center testId="picker">
-      <Hero title="Send to PC" />
+      <Hero title="Send files" />
       <div className="actions single">
         <label htmlFor={MEDIA_INPUT} className="btn btn-big" role="button">
           <PhotoIcon size={20} /> Photos & videos
@@ -226,7 +225,7 @@ function Picker() {
   );
 }
 
-/** Files coming from the PC: accept, progress, then save via the share sheet. */
+/** Files coming from the other device: accept, progress, then save via the share sheet. */
 function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: SenderSession }) {
   const t = snap.incoming!;
   const receiving = t.state === "receiving";
@@ -248,7 +247,7 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
     return (
       <Card testId="phone-incoming">
         <div className="hero">
-          <span className="eyebrow">From PC</span>
+          <span className="eyebrow">Incoming</span>
           <h1>
             {count} · {formatBytes(total)}
           </h1>
@@ -323,7 +322,7 @@ function IncomingCard({ snap, session }: { snap: SenderSnapshot; session: Sender
   const cancelled = t.state === "rejected" && /^Cancelled/.test(t.detail ?? "");
   return (
     <Card center tone={cancelled ? "info" : "error"} testId={`phone-recv-${t.state}`}>
-      <Hero icon={<AlertIcon size={26} />} title={cancelled ? "Cancelled on your PC" : "Stopped"} sub={cancelled ? undefined : t.detail} />
+      <Hero icon={<AlertIcon size={26} />} title={cancelled ? "Cancelled on the other device" : "Stopped"} sub={cancelled ? undefined : t.detail} />
       <button className={`btn btn-block${cancelled ? " btn-secondary" : ""}`} onClick={() => session.dismissIncoming()}>
         OK
       </button>

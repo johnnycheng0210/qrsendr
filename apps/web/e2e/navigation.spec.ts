@@ -85,7 +85,7 @@ test.describe("ways out: every screen has exactly one", () => {
   test("the PC says so when it can't reach the server, instead of spinning", async ({ pc }) => {
     await pc.routeWebSocket(/\/ws$/, (ws) => ws.close());
     await pc.goto("/");
-    await expect(pc.getByTestId("server-unreachable")).toContainText("Can't reach QRdrop", { timeout: 20_000 });
+    await expect(pc.getByTestId("server-unreachable")).toContainText("Can't reach QRsendr", { timeout: 20_000 });
   });
 
   test("a broken link leads back to the start", async ({ phone }) => {
@@ -96,7 +96,7 @@ test.describe("ways out: every screen has exactly one", () => {
 
   test("mode switch works both ways on a phone", async ({ phone }) => {
     await phone.goto("/");
-    await phone.getByText("Use this phone as the PC").click();
+    await phone.getByText("Show a QR code instead").click();
     await expect(phone.getByTestId("waiting")).toBeVisible();
     await phone.getByTestId("use-as-sender").click();
     await expect(phone.getByTestId("phone-home")).toBeVisible();
@@ -106,7 +106,7 @@ test.describe("ways out: every screen has exactly one", () => {
 test.describe("phone start page and scanner", () => {
   test("a phone opening the site gets the scanner, not the PC screen", async ({ phone }) => {
     await phone.goto("/");
-    await expect(phone.getByTestId("phone-home")).toContainText("Connect to your PC");
+    await expect(phone.getByTestId("phone-home")).toContainText("Scan to connect");
     await expect(phone.getByTestId("scan-qr")).toBeVisible();
   });
 
@@ -134,7 +134,7 @@ test.describe("phone start page and scanner", () => {
         await phone.goto("/");
         await phone.getByTestId("scan-qr").click();
         await expect(phone.getByTestId("scanner")).toBeVisible();
-        await expect(phone.getByText("Connected to PC")).toBeVisible({ timeout: 20_000 });
+        await expect(phone.getByText("Connected to computer")).toBeVisible({ timeout: 20_000 });
         expect(phone.url()).toBe(url);
         await expect(pc.getByText("Connected to iPhone")).toBeVisible();
       } finally {
@@ -152,7 +152,7 @@ test.describe("your own actions don't leave error screens behind", () => {
     await expect(pc.getByTestId("idle")).toBeVisible();
     await expect(pc.getByTestId("transfer-rejected")).toHaveCount(0);
     const card = phone.getByTestId("send-rejected");
-    await expect(card).toContainText("PC declined");
+    await expect(card).toContainText("Declined on the other device");
     await expect(card).toHaveClass(/card-info/);
   });
 
@@ -174,7 +174,7 @@ test.describe("your own actions don't leave error screens behind", () => {
     const session = phone.url();
     await phone.getByTestId("privacy-note").getByRole("link", { name: "Privacy" }).click();
     await expect(phone.getByTestId("privacy")).toBeVisible();
-    await phone.getByRole("link", { name: "Back to QRdrop" }).click();
+    await phone.getByRole("link", { name: "Back to QRsendr" }).click();
     await expect(phone).toHaveURL(session);
     await expect(phone.getByTestId("picker")).toBeVisible();
   });

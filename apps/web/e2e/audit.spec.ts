@@ -6,7 +6,7 @@ import { expect, expectPcTransferComplete, openReceiver, pair, receivedFolder, t
 /** name → sha256 of the files the phone has received (staged, not yet saved). */
 async function phoneFiles(phone: Page): Promise<string[]> {
   return phone.evaluate(async () => {
-    const files: File[] = (window as any).__qrdrop.getSnapshot().received;
+    const files: File[] = (window as any).__qrsendr.getSnapshot().received;
     const out: string[] = [];
     for (const f of files) {
       const d = await crypto.subtle.digest("SHA-256", await f.arrayBuffer());
@@ -40,7 +40,7 @@ test("files dropped on the PC while it's sending are ignored, not queued invisib
     dt.items.add(new File(["x"], "sneaky.txt"));
     for (const type of ["dragenter", "dragover", "drop"]) window.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
-  expect(await pc.evaluate(() => (window as any).__qrdrop.getSnapshot().queued.count)).toBe(0);
+  expect(await pc.evaluate(() => (window as any).__qrsendr.getSnapshot().queued.count)).toBe(0);
 });
 
 test("PC reloaded while the phone is away: it waits, then offers a code that works", async ({ pc, phone, phoneBrowser }) => {
@@ -54,7 +54,7 @@ test("PC reloaded while the phone is away: it waits, then offers a code that wor
   await expect(pc.getByTestId("reconnecting").getByTestId("qr")).toBeVisible({ timeout: 20_000 });
   const again = await phoneBrowser.newPage();
   await again.goto((await pc.getByTestId("rescan-url").textContent())!);
-  await expect(again.getByText("Connected to PC")).toBeVisible();
+  await expect(again.getByText("Connected to computer")).toBeVisible();
   await again.close();
 });
 

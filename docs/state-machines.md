@@ -1,10 +1,10 @@
 # State machines and edge cases
 
-QRdrop runs five state machines at once: the server's room, the connection on each device, and a sender and receiver per transfer. Most bad UX comes from a combination nobody thought about, such as a screen that spins forever or two devices disagreeing about the outcome. This file writes each machine down, lists the edge cases found by walking every state × event pair, and links each one to the code and test that cover it.
+QRsendr runs five state machines at once: the server's room, the connection on each device, and a sender and receiver per transfer. Most bad UX comes from a combination nobody thought about, such as a screen that spins forever or two devices disagreeing about the outcome. This file writes each machine down, lists the edge cases found by walking every state × event pair, and links each one to the code and test that cover it.
 
 How it's verified:
 
-- **Protocol (sender, receiver, router):** `packages/protocol/src/model.test.ts` is a seeded chaos test. Two simulated devices are put through thousands of random interleavings of message delivery, link cuts, page reloads, accept, decline, cancel on either side, and sends in both directions. It then checks four guarantees: (1) nothing hangs, (2) both sides agree on the outcome, (3) "complete" means byte-exact, (4) a device that lost its state never leaves the other waiting. `QRDROP_CHAOS_SEEDS=3000` runs 3,000 scenarios in about 5 s, and `QRDROP_CHAOS_TRACE=<seed>` prints a failing scenario step by step.
+- **Protocol (sender, receiver, router):** `packages/protocol/src/model.test.ts` is a seeded chaos test. Two simulated devices are put through thousands of random interleavings of message delivery, link cuts, page reloads, accept, decline, cancel on either side, and sends in both directions. It then checks four guarantees: (1) nothing hangs, (2) both sides agree on the outcome, (3) "complete" means byte-exact, (4) a device that lost its state never leaves the other waiting. `QRSENDR_CHAOS_SEEDS=3000` runs 3,000 scenarios in about 5 s, and `QRSENDR_CHAOS_TRACE=<seed>` prints a failing scenario step by step.
 - **Server room:** a randomized operation-sequence test in `crates/signal/src/rooms.rs`.
 - **Whole app:** `apps/web/e2e/edge-cases.spec.ts` and `recovery.spec.ts`, driving two real browsers.
 
@@ -59,7 +59,7 @@ Rules:
 
 | Screen | Header | Main card | Way forward | Way out |
 | --- | --- | --- | --- | --- |
-| Getting a code | — | spinner → "Can't reach QRdrop" after 10 s | (automatic) | Reload |
+| Getting a code | — | spinner → "Can't reach QRsendr" after 10 s | (automatic) | Reload |
 | QR code (waiting) | — | QR + privacy line; footer: Privacy · FAQ | phone scans | — (nothing to leave). On a phone: "Use this phone to send" |
 | Connecting | — | "Connecting…" (+ QR after 8 s) | (automatic) | Cancel → fresh QR |
 | Connected | QR code · Disconnect | Ready, or the QR card when asked (with Hide) | phone sends / Send files / drop | Disconnect (asks if a transfer runs) |
@@ -83,7 +83,7 @@ Rules:
 | Ended (PC disconnected, code used/expired) | — | why | Scan QR code | — |
 | Broken link | — | "Link not valid" | Scan QR code | Go to the start page |
 | Unsupported browser | — | "This browser can't connect" | Copy link (to open in Safari/Chrome) | — |
-| Privacy | — | details | Back to QRdrop (returns to the session it came from) | — |
+| Privacy | — | details | Back to QRsendr (returns to the session it came from) | — |
 
 ## 4. Link repair (both devices)
 

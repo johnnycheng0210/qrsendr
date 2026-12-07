@@ -2,7 +2,7 @@ import { ReceiverPage } from "./pages/ReceiverPage.tsx";
 import { SenderPage } from "./pages/SenderPage.tsx";
 import { LabPage } from "./pages/LabPage.tsx";
 import { PrivacyPage } from "./pages/PrivacyPage.tsx";
-import { deviceName } from "./lib/persist.ts";
+import { isHandheld } from "./lib/persist.ts";
 import { PhoneHome } from "./pages/PhoneHome.tsx";
 import { route } from "./route.ts";
 import { useState } from "react";
@@ -11,10 +11,10 @@ import { ScanQrButton } from "./components/QrScanner.tsx";
 import { Card, Hero, Shell } from "./components/ui.tsx";
 
 const TITLES: Record<string, string> = {
-  privacy: "Privacy · QRdrop",
-  lab: "Picker lab · QRdrop",
-  sender: "QRdrop",
-  "not-found": "QRdrop",
+  privacy: "Privacy · QRsendr",
+  lab: "Picker lab · QRsendr",
+  sender: "QRsendr",
+  "not-found": "QRsendr",
 };
 
 export function App() {
@@ -25,7 +25,7 @@ export function App() {
   if (r.page === "receiver") {
     // A phone opening the site itself (not a QR link) wants to send: help it scan.
     const forcePc = new URLSearchParams(location.search).has("pc");
-    if (deviceName() !== "phone" && !forcePc) return <PhoneHome />;
+    if (isHandheld() && !forcePc) return <PhoneHome />;
     return <ReceiverPage />;
   }
   if (r.page === "sender") return <SenderPage roomId={r.roomId} />;
@@ -39,7 +39,7 @@ function NotFound() {
   return (
     <Shell>
       <Card center tone="error" testId="not-found">
-        <Hero icon={<AlertIcon size={26} />} title="Link not valid" sub="Scan the code on your PC again." />
+        <Hero icon={<AlertIcon size={26} />} title="Link not valid" sub="Scan the QR code again." />
         <ScanQrButton />
         <a className="link small" href="/" data-testid="go-start">
           Go to the start page
@@ -63,7 +63,7 @@ function Unsupported() {
         <Hero
           icon={<AlertIcon size={26} />}
           title="This browser can't connect"
-          sub={window.isSecureContext ? "Open this page in Safari or Chrome." : "QRdrop needs a secure (https) page."}
+          sub={window.isSecureContext ? "Open this page in Safari or Chrome." : "QRsendr needs a secure (https) page."}
         />
         {navigator.clipboard && (
           <button className="btn btn-block" onClick={copy}>

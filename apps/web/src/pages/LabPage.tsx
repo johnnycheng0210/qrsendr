@@ -49,7 +49,7 @@ export function LabPage() {
       <Card>
         <Hero title="Picker lab" sub="Tap a variant, choose the same video each time, and compare. Lower time and the original size = better." />
         <a className="link small" href="/">
-          Back to QRdrop
+          Back to QRsendr
         </a>
         <div className="actions single">
           {VARIANTS.map((v) => (

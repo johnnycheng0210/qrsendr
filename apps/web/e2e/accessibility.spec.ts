@@ -37,7 +37,7 @@ for (const scheme of ["light", "dark"] as const) {
     await extra.close();
 
     // The Disconnect control is a real, named button.
-    await expect(pc.getByRole("button", { name: /Disconnect from your iPhone/ })).toBeVisible();
-    await expect(phone.getByRole("button", { name: "Disconnect from your PC" })).toBeVisible();
+    await expect(pc.getByRole("button", { name: "Disconnect and show a new QR code" })).toBeVisible();
+    await expect(phone.getByRole("button", { name: "Disconnect" })).toBeVisible();
   });
 }

@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import type { TestFixtures, WorkerFixtures } from "./e2e/fixtures.ts";
 
-const PORT = Number(process.env.QRDROP_E2E_PORT ?? 8788);
+const PORT = Number(process.env.QRSENDR_E2E_PORT ?? 8788);
 
 /**
  * Each test drives two browsers: the PC (receiver, always Chromium, like Chrome/Edge

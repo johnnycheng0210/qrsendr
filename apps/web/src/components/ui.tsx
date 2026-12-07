@@ -12,7 +12,7 @@ export function Shell({ children, status, action }: { children: ReactNode; statu
         <div className="brand">
           <img src="/icon.svg" alt="" width={28} height={28} />
           <div className="brand-text">
-            <span className="brand-name">QRdrop</span>
+            <span className="brand-name">QRsendr</span>
             {/* First impressions only: once paired, the header holds the Disconnect controls. */}
             {!action && <span className="tagline">Seamlessly move photos between devices.</span>}
           </div>
@@ -103,7 +103,7 @@ export function QrCode({ value }: { value: string }) {
       key={value}
       className="qr"
       role="img"
-      aria-label="QR code to open QRdrop on your phone"
+      aria-label="QR code to connect another device"
       data-testid="qr"
       // SVG markup produced locally by the qrcode library from our own URL.
       dangerouslySetInnerHTML={{ __html: svg }}

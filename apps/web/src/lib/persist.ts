@@ -23,8 +23,8 @@ function write(key: string, value: unknown): void {
   }
 }
 
-const HOST_KEY = "qrdrop:host";
-const guestKey = (roomId: string) => `qrdrop:guest:${roomId}`;
+const HOST_KEY = "qrsendr:host";
+const guestKey = (roomId: string) => `qrsendr:guest:${roomId}`;
 
 export const hostRoom = {
   load: () => read<RoomCredentials>(HOST_KEY),
@@ -44,10 +44,18 @@ export function isApple(ua = navigator.userAgent, touch = navigator.maxTouchPoin
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch);
 }
 
-/** A human name for this device, shown on the other side ("Connected to iPhone"). */
+/** A human name for this device, shown on the other side ("Connected to iPhone", "Send to Mac"). */
 export function deviceName(ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1): string {
   if (/iPhone/.test(ua)) return "iPhone";
   if (/iPad/.test(ua) || (/Macintosh/.test(ua) && touch)) return "iPad"; // iPadOS reports as a Mac
   if (/Android/.test(ua)) return /Mobile/.test(ua) ? "Android phone" : "Android tablet";
-  return "phone";
+  if (/Windows/.test(ua)) return "Windows PC";
+  if (/Macintosh/.test(ua)) return "Mac";
+  if (/CrOS/.test(ua)) return "Chromebook";
+  return "computer";
+}
+
+/** A phone or tablet: it usually scans the code (rather than showing one). */
+export function isHandheld(ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1): boolean {
+  return /iPhone|iPad|iPod|Android/.test(ua) || (/Macintosh/.test(ua) && touch);
 }

@@ -1,9 +1,9 @@
 {
-  "name": "@qrdrop/protocol",
+  "name": "@qrsendr/protocol",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "QRdrop transfer protocol: framing, control messages, backpressure, sender/receiver engines. No DOM APIs.",
+  "description": "QRsendr transfer protocol: framing, control messages, backpressure, sender/receiver engines. No DOM APIs.",
   "exports": {
     ".": "./src/index.ts"
   },

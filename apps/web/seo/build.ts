@@ -4,7 +4,7 @@
  *   /sitemap.xml, /robots.txt
  * and the site URL filled into index.html (canonical, Open Graph).
  *
- * The site URL comes from QRDROP_SITE_URL (e.g. https://qrdrop.app). Search engines
+ * The site URL comes from QRSENDR_SITE_URL (e.g. https://qrsendr.app). Search engines
  * need absolute URLs in canonical links and sitemaps, so set it for production builds.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

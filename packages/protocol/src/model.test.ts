@@ -44,8 +44,8 @@ function rng(seed: number) {
 }
 type Rng = ReturnType<typeof rng>;
 
-/** QRDROP_CHAOS_TRACE=<seed> prints every action and state change of that scenario. */
-const TRACE_SEED = Number(process.env.QRDROP_CHAOS_TRACE ?? 0);
+/** QRSENDR_CHAOS_TRACE=<seed> prints every action and state change of that scenario. */
+const TRACE_SEED = Number(process.env.QRSENDR_CHAOS_TRACE ?? 0);
 let tracing = false;
 const trace = (msg: string) => tracing && console.log(msg);
 
@@ -340,7 +340,7 @@ function check(w: World, seed: number): void {
 }
 
 describe("transfer state machine under chaos", () => {
-  const SEEDS = Number(process.env.QRDROP_CHAOS_SEEDS ?? 300);
+  const SEEDS = Number(process.env.QRSENDR_CHAOS_SEEDS ?? 300);
   it(`keeps its guarantees across ${SEEDS} random scenarios`, async () => {
     let transfers = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {

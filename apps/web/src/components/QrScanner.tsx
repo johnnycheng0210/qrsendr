@@ -22,7 +22,7 @@ type ZoomCapabilities = MediaTrackCapabilities & { zoom?: { min: number; max: nu
 export function QrScanner({ onClose }: { onClose(): void }) {
   const video = useRef<HTMLVideoElement>(null);
   const track = useRef<ZoomTrack | null>(null);
-  const [message, setMessage] = useState("Point at the code on your PC");
+  const [message, setMessage] = useState("Point at the QR code");
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState<{ value: number; max: number } | null>(null);
 
@@ -98,7 +98,7 @@ export function QrScanner({ onClose }: { onClose(): void }) {
               location.assign(url.href);
               return;
             }
-            setMessage("Not a QRdrop code");
+            setMessage("Not a QRsendr code");
           }
         }
         timer = window.setTimeout(decode, 80);
@@ -153,7 +153,7 @@ export function QrScanner({ onClose }: { onClose(): void }) {
 export function ScanQrButton({ label = "Scan QR code", primary = true }: { label?: string; primary?: boolean }) {
   const [open, setOpen] = useState(false);
   if (!canScanInPage()) {
-    return <p className="small muted">Scan the code on your PC with the Camera app.</p>;
+    return <p className="small muted">Scan the QR code with your Camera app.</p>;
   }
   return (
     <>

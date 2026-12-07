@@ -1,13 +1,13 @@
 /*
- * QRdrop download service worker.
+ * QRsendr download service worker.
  *
  * The page registers a download (name, size, a MessagePort) and then navigates
- * a hidden iframe to /__qrdrop/dl/<id>/<name>. We answer that request with a
+ * a hidden iframe to /__qrsendr/dl/<id>/<name>. We answer that request with a
  * stream fed from the port, so the browser saves the file as it arrives
  * instead of the page holding it all in memory. Flow control: we post "pull"
  * whenever the stream wants more, and the page sends one piece per pull.
  */
-const PREFIX = "/__qrdrop/dl/";
+const PREFIX = "/__qrsendr/dl/";
 /** id → { name, size, mime, port } — waiting for their download request. */
 const pending = new Map();
 

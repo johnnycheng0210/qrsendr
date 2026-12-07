@@ -1,6 +1,6 @@
-# Deploying QRdrop (Cloudflare)
+# Deploying QRsendr (Cloudflare)
 
-QRdrop is one Cloudflare Worker (`apps/signal`):
+QRsendr is one Cloudflare Worker (`apps/signal`):
 - **Static files** (the web app, landing pages, sitemap) are served from Cloudflare's edge cache and never run any code.
 - **`/ws`, `/api/config`, `/healthz`** run the Worker. Each pairing room is a **Durable Object** that holds the PC's and the phone's WebSockets.
 
@@ -29,7 +29,7 @@ Check the current limits on Cloudflare's Workers and Durable Objects pricing pag
 3. **GitHub repository settings › Secrets and variables › Actions:**
    - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
    - Variable: `SITE_URL` = `https://your.domain`. It goes into canonical links and the sitemap, and becomes the only origin allowed to open `/ws`.
-4. **Domain:** after the first deploy, Workers & Pages › qrdrop › Settings › Domains & Routes › Add Custom Domain. Cloudflare provisions HTTPS automatically.
+4. **Domain:** after the first deploy, Workers & Pages › qrsendr › Settings › Domains & Routes › Add Custom Domain. Cloudflare provisions HTTPS automatically.
 
 ## Release flow (GitHub Actions, `.github/workflows/ci.yml`)
 
@@ -39,7 +39,7 @@ Check the current limits on Cloudflare's Workers and Durable Objects pricing pag
    - the Worker over real WebSockets in Cloudflare's local runtime
    - the two-browser end-to-end suite (Chromium, WebKit, Firefox) against the Worker
 2. On `main`, once tests pass and `SITE_URL` is set, **`deploy`**:
-   - builds the site with `QRDROP_SITE_URL`
+   - builds the site with `QRSENDR_SITE_URL`
    - runs `wrangler deploy` with `ALLOWED_ORIGINS=$SITE_URL`
    - runs `scripts/smoke.mjs` against the live site: headers, HTTPS, SEO, the origin lock, and two browsers pairing and transferring both ways
 
@@ -47,11 +47,11 @@ Check the current limits on Cloudflare's Workers and Durable Objects pricing pag
 
 ```bash
 pnpm install
-QRDROP_SITE_URL=https://your.domain pnpm build
+QRSENDR_SITE_URL=https://your.domain pnpm build
 cd apps/signal
 pnpm exec wrangler login          # once
 pnpm exec wrangler deploy --var ALLOWED_ORIGINS:https://your.domain
-cd ../.. && pnpm --filter @qrdrop/web smoke https://your.domain
+cd ../.. && pnpm --filter @qrsendr/web smoke https://your.domain
 ```
 
 ## Configuration

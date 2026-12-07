@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 
 const [base, out, scheme = "light"] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
-const tmp = join(tmpdir(), "qrdrop-tour");
+const tmp = join(tmpdir(), "qrsendr-tour");
 mkdirSync(tmp, { recursive: true });
 const file = (name, size) => {
   const p = join(tmp, name);
@@ -40,7 +40,7 @@ async function shot(page, name) {
   await page.screenshot({ path, fullPage: true });
   console.log(path);
 }
-const force = (page, patch) => page.evaluate((p) => window.__qrdrop.set(p), patch);
+const force = (page, patch) => page.evaluate((p) => window.__qrsendr.set(p), patch);
 
 // ---- pairing --------------------------------------------------------------
 await pc.goto(base + "/");
