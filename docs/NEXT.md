@@ -1,18 +1,16 @@
 # Where we left off (resume here)
 
-_Last updated: 2026-12-07. Decisions so far: GitHub noreply email only; host on Cloudflare Pages._
+_Last updated: 2026-12-07. Decisions so far: GitHub noreply email only; everything on Cloudflare (Worker + Durable Objects, static assets from the edge)._
 
 ## Done
 
 - **App:** pairing by QR, phone ⇄ PC transfers, reconnect and resume, a full UX pass (every state has a clean exit), dark mode, accessibility, desktop scaling with the card centred and no scrolling, SEO pages and a short FAQ.
-- **Tests:** 82 protocol, 72 web, 41 Rust, and 153 two-browser end-to-end tests, all passing at the last full run.
-- **Deploy prep (last commit):**
-  - CI has three jobs: `test`, `container` (builds the Docker image, runs it, pairs two browsers through it), and `publish` (pushes the image to ghcr.io on `main`, once the repository variable `SITE_URL` is set).
-  - Dependabot.
-  - The smoke script has a `--local` mode for the container.
-  - The Vite SEO plugin now honours `--outDir`.
-  - `docs/deploy.md` covers the release flow and host options with costs.
-- **Not yet verified:** the full browser suite was stopped partway through after the deploy-prep changes. These changes don't touch app code (CI, Docker, docs, the smoke script, and the Vite `outDir` fix), and the unit, Rust and local container-style smoke checks pass. Re-run `pnpm test:e2e` first thing.
+- **Server: moved to Cloudflare** (`apps/signal`). One Worker serves the static site from the edge, and each pairing room is a Durable Object holding both WebSockets, hibernating while idle.
+  - Replaces the old Rust server, Docker image and Windows `.exe`, which were removed; they're still in git history.
+  - The browser protocol's messages are unchanged. Two small client changes:
+    - The room id travels in the `/ws` URL, so Cloudflare can route to it.
+    - A 25-second keepalive ping, answered at the edge.
+- **CI:** `test` runs type checks, unit tests, the Worker over real WebSockets in Cloudflare's local runtime, and the two-browser end-to-end suite against the Worker. `deploy` runs on `main`: `wrangler deploy`, then a smoke test against the live site.
 
 ## Next steps, in order
 
@@ -24,39 +22,48 @@ _Last updated: 2026-12-07. Decisions so far: GitHub noreply email only; host on 
 3. **Rename everything** to the new name, as was done for "PC Drop → QRdrop":
    - UI text, `index.html` and the SEO pages (`apps/web/seo/pages.ts`)
    - the manifest
-   - packages (`@qrdrop/*`) and the crate (`qrdrop-server`)
-   - env vars (`QRDROP_*`) and storage keys
-   - the Docker image name and docs
+   - packages (`@qrdrop/*`) and the Worker name (`name` in `apps/signal/wrangler.jsonc`)
+   - the build variable `QRDROP_SITE_URL` and storage keys
+   - the docs
 4. **Create the GitHub repo** (ask: public or private, and a license) and push.
    - **Decided: no personal email in public history.** Before the first push:
      - Set `git config user.email` to the GitHub noreply address (`<id>+<username>@users.noreply.github.com`; look it up with `gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'`).
      - Rewrite existing commits to that address, e.g. `git filter-repo --email-callback`, or a `git rebase --root` with `--reset-author` while that address is configured.
      - Tick "Keep my email addresses private" and "Block command line pushes that expose my email" in GitHub's email settings.
-5. **Set the repository variable** `SITE_URL=https://<domain>`. The next push to `main` then publishes `ghcr.io/<owner>/<repo>:latest`.
-6. **Host: decided on Cloudflare (Pages).** Work this out first:
-   - **The constraint:** Pages serves static files only. The web app, SEO pages, sitemap and robots fit Pages as they are. But the signaling server (Rust, WebSockets, in-memory rooms) can't run on Pages.
-   - **Option A (likely best):** port signaling to a **Cloudflare Worker + Durable Object**, one Durable Object per room, using the WebSocket Hibernation API. Everything then lives on Cloudflare on one origin, probably within the free tier.
-     - It's a TypeScript re-implementation of `crates/signal`: rooms, single-use join, tokens/reconnect, TTL, rate limits and the origin check. The browser protocol stays unchanged, so the existing e2e tests can run against it.
-     - Security headers move to a Pages `_headers` file, plus Worker responses.
-   - **Option B:** keep the Rust server elsewhere (e.g. Cloud Run) and point the Pages front end at it cross-origin. That needs a configurable signaling URL, CSP `connect-src`, and `QRDROP_ALLOWED_ORIGINS`.
-   - Then:
-     - Update CI: replace or keep the container job, and add a `wrangler deploy` step using a `CLOUDFLARE_API_TOKEN` secret.
-     - Point the domain (ideally on Cloudflare DNS).
-     - Run `pnpm --filter @qrdrop/web smoke https://<domain>`.
+5. **Cloudflare + GitHub setup** (docs/deploy.md, "One-time setup"):
+   - In Cloudflare: create the account, then an API token and note the account id.
+   - In GitHub: add the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the variable `SITE_URL`.
+   - After that, every push to `main` deploys.
+6. **Custom domain:** add it to the Worker in the Cloudflare dashboard, then run `pnpm --filter @qrdrop/web smoke https://<domain>`.
 7. **Real-device checks** from `docs/launch-test-plan.md`, then Search Console and the sitemap.
 
 ## Handy commands
 
 ```bash
-# Local test link (temporary): server + Cloudflare quick tunnel
-cd ~/pc-drop/apps/web && QRDROP_SITE_URL=<tunnel url> pnpm build
-cd ~/pc-drop && QRDROP_ADDR=127.0.0.1:8787 QRDROP_STATIC_DIR=apps/web/dist QRDROP_HSTS=1 QRDROP_TRUST_PROXY=1 QRDROP_ALLOWED_ORIGINS=<tunnel url> ./target/release/qrdrop-server
+pnpm build && pnpm dev:server          # the Worker + site locally on :8787 (Cloudflare's local runtime)
+pnpm test                              # unit + Worker integration tests (builds the site first)
+pnpm test:e2e                          # two-browser suite against the Worker
+# Temporary public HTTPS link for phone testing:
+QRDROP_SITE_URL=<tunnel url> pnpm build
+pnpm -C apps/signal exec wrangler dev --port 8787 --var ALLOWED_ORIGINS:<tunnel url>
 ~/.local/opt/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787
-
-# Screenshots of every screen (design review): see the header of apps/web/scripts/tour.mjs
 ```
 
 Notes for this machine:
 - Playwright needs `source ~/.local/pwdeps/env.sh`.
-- Docker is installed, but this user isn't in the `docker` group, so CI builds the container instead.
-- `e2e` runs rebuild `apps/web/dist` without a site URL. Rebuild with `QRDROP_SITE_URL` afterwards if a tunnel is serving it.
+- `pnpm test` and the e2e runs rebuild `apps/web/dist` without a site URL. Rebuild with `QRDROP_SITE_URL` afterwards if a tunnel is serving it.
+
+## Benchmark: Rust server vs Worker (2026-12-07, same machine, local)
+
+The script is `bench.mjs`; it's described here, not committed. It runs 40 pairings, each followed by 25 signal round trips (PC → server → phone → server → PC).
+
+| | Rust server (old) | Worker on workerd (new) |
+| --- | --- | --- |
+| Full pairing: 2 connections + create + join + peer-joined | median 45 ms, p95 46 ms | **median 10.5 ms**, p95 13–17 ms |
+| One signal round trip | median 0.27 ms | median 1.0 ms |
+
+What this means:
+- **Pairing is faster on the Worker.** The Rust number includes a ~40 ms TCP delayed-ACK stall in its WebSocket stack.
+- **Each relayed message costs about 0.7 ms more locally**, from the local runtime's extra hop. A real pairing relays about 10–20 messages, so that's at most ~10 ms, against network round trips of 20–50 ms. Users won't notice.
+- **In production the Worker is likely faster overall:** each room runs in the Cloudflare location nearest the PC, instead of one fixed server region.
+- **File transfer speed doesn't depend on the server** (device to device). The end-to-end throughput test passes unchanged.

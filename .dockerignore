@@ -1,8 +1,0 @@
-**/node_modules
-target
-dist
-apps/web/dist
-apps/web/test-results
-.cargo
-.git
-tools/win-lib

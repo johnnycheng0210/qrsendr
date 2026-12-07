@@ -4,7 +4,7 @@
  *
  *   pnpm smoke https://yourdomain          # everything
  *   pnpm smoke https://xyz.trycloudflare.com --dev   # skip production-only checks
- *   pnpm smoke http://127.0.0.1:8080 --local         # a local container (CI): http, no redirect check
+ *   pnpm smoke http://127.0.0.1:8787 --local         # a local server (wrangler dev): http, no redirect check
  *
  * Checks the hosting setup (HTTPS, headers, search, origin lock) and then pairs
  * two real browsers through the site and sends files both ways.
@@ -23,7 +23,7 @@ const dev = args.includes("--dev");
 const local = args.includes("--local");
 const base = args.find((a) => !a.startsWith("--"))?.replace(/\/$/, "");
 if (!base?.startsWith("https://") && !(local && base?.startsWith("http://"))) {
-  console.error("Usage: pnpm smoke https://yourdomain [--dev] | http://127.0.0.1:8080 --local");
+  console.error("Usage: pnpm smoke https://yourdomain [--dev] | http://127.0.0.1:8787 --local");
   process.exit(2);
 }
 
@@ -72,7 +72,7 @@ await check("security headers", () => {
   assert(h("permissions-policy").includes("camera"), "permissions-policy missing");
   assert(h("x-frame-options") || h("content-security-policy").includes("frame-ancestors"), "framing not blocked");
 });
-await check("HSTS on", () => assert(h("strict-transport-security").includes("max-age"), "set QRDROP_HSTS=1"), { prodOnly: true });
+await check("HSTS on", () => assert(h("strict-transport-security").includes("max-age"), "missing: check apps/web/public/_headers is deployed"), { prodOnly: true });
 
 await check("pairing links hidden from search", async () => {
   const r = await head("/r/" + "0".repeat(32));
@@ -140,7 +140,7 @@ await check(
   "signaling refuses other sites",
   async () => {
     const s = await upgradeStatus("https://evil.example");
-    assert(s !== 101, "accepted a foreign Origin: set QRDROP_ALLOWED_ORIGINS");
+    assert(s !== 101, "accepted a foreign Origin: set ALLOWED_ORIGINS on the Worker");
   },
   { prodOnly: true },
 );
@@ -167,8 +167,8 @@ try {
     await pc.goto(base + "/");
     await pc.getByTestId("qr").locator("svg").waitFor({ timeout: 15_000 });
     let url = await pc.getByTestId("join-url").textContent();
-    // On localhost the server puts the machine's LAN address in the QR code (so a real phone
-    // on the Wi-Fi can reach it); the test's "phone" uses the same address as the PC.
+    // Locally the QR code may carry another address for this machine (e.g. its LAN IP);
+    // the test's "phone" uses the same address as the PC.
     if (local) url = url?.replace(/^https?:\/\/[^/]+/, base) ?? null;
     assert(url?.startsWith(base + "/r/"), `QR code points to ${url}`);
     const t = Date.now();

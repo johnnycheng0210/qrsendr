@@ -3,8 +3,8 @@
  * Visual tour: walks a PC and a phone through every screen and saves a screenshot
  * of each, for design review. Needs a test-hooks build served locally:
  *
- *   VITE_TEST_HOOKS=1 pnpm exec vite build --outDir dist-tour
- *   QRDROP_ADDR=0.0.0.0:8791 QRDROP_STATIC_DIR=apps/web/dist-tour ./target/release/qrdrop-server
+ *   VITE_TEST_HOOKS=1 pnpm build                   (in apps/web: the test hook is needed)
+ *   pnpm -C ../signal exec wrangler dev --port 8791 --var RATE_LIMITS:off
  *   node scripts/tour.mjs http://127.0.0.1:8791 out-dir [dark]
  *
  * Some states (blocked, offline, ended…) are forced through the test hook so the

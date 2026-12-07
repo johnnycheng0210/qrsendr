@@ -1,2 +1,0 @@
-#!/usr/bin/env bash
-exec "${ZIG:-$HOME/.local/opt/zig-linux-x86_64-0.13.0/zig}" dlltool "$@"

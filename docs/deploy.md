@@ -1,114 +1,86 @@
-# Deploying QRdrop
+# Deploying QRdrop (Cloudflare)
 
-QRdrop is one small server, the signaling server plus the built web app, in one container. File bytes never pass through it, so it needs very little CPU, memory and bandwidth. A single instance comfortably handles thousands of simultaneous pairings.
+QRdrop is one Cloudflare Worker (`apps/signal`):
+- **Static files** (the web app, landing pages, sitemap) are served from Cloudflare's edge cache and never run any code.
+- **`/ws`, `/api/config`, `/healthz`** run the Worker. Each pairing room is a **Durable Object** that holds the PC's and the phone's WebSockets.
 
-## Requirements
+File bytes never pass through Cloudflare: devices connect directly (WebRTC). The server only relays about a dozen small messages per pairing.
 
-- **HTTPS.** Required for the in-page QR scanner, folder saving, streamed downloads and the phone's wake lock. Terminate TLS at your platform's proxy or load balancer.
-- **WebSockets** to `/ws`. Most platforms pass these through by default. Allow long-lived connections (an idle timeout of at least 60 s).
-- **One instance**, or sticky routing. Rooms live in memory, so both devices of a pairing must reach the same instance.
+## Cost
 
-## Release flow (GitHub)
+Expected **$0** on Cloudflare's free plan at small-to-medium scale:
+- Static file requests are free and unlimited.
+- A pairing uses a handful of Worker and Durable Object requests.
+- Idle connections **hibernate** (no duration charges while nothing is happening), and keepalive pings are answered at the edge without waking the room.
+- Durable Objects (SQLite-backed) are included in the free plan.
 
-1. Every push runs **CI** (`.github/workflows/ci.yml`):
-   - `test`: type checks, unit tests, Rust fmt/clippy/tests, and the two-browser end-to-end suite in Chromium, WebKit and Firefox.
-   - `container`: builds the production image, runs it configured like production, and pairs two browsers through it with `scripts/smoke.mjs`. This proves the Dockerfile itself.
-2. On `main`, once both pass, `publish` pushes the image to `ghcr.io/<owner>/<repo>:latest` (and `:<commit sha>`). It only runs after you set the repository variable **`SITE_URL`** (Settings › Secrets and variables › Actions › Variables), e.g. `https://your.domain`, which is baked into canonical links and the sitemap.
-3. Your host pulls that image (below). After each deploy, run `pnpm --filter @qrdrop/web smoke https://your.domain`.
+Check the current limits on Cloudflare's Workers and Durable Objects pricing pages before launch; free tiers change. If you outgrow them, Workers Paid is $5/month.
 
-Dependabot (`.github/dependabot.yml`) opens weekly grouped update PRs, and CI tests each one.
+## Performance
 
-## Choosing a host
+- **Pairing:** the PC's room is created in the Cloudflare location nearest the PC, and the phone (usually in the same place) is routed straight to it. The whole connection setup stays within one region.
+- **Transfers:** unaffected by the server. They go device to device over the LAN.
+- See "Benchmark" in [NEXT.md](NEXT.md) for the measured comparison with the previous Rust server.
 
-The server is tiny and file data never touches it, so the cost is the always-on process, not bandwidth. It needs WebSockets and **a single instance** (rooms are in memory).
+## One-time setup
 
-| Host | Cost | Notes |
-| --- | --- | --- |
-| **Google Cloud Run** | Likely **$0** for a small site (monthly free tier) | Scales to zero when idle; cold start is well under a second for this ~6 MB image. Set `--max-instances=1`. WebSockets are capped at 60 min per connection; the app reconnects transparently. Needs a billing account on file. |
-| **Fly.io** | About **$2–3/month** (smallest always-on machine) | Simplest setup, `fly.toml` below. No free tier for new accounts. |
-| **Oracle Cloud Always Free VM** | **$0** | A full VM: you run the container plus Caddy for HTTPS yourself. Most setup and upkeep. |
-| Render / Koyeb free tiers | $0 | Not recommended: free instances sleep, so the first visitor waits for a cold start. |
+1. **Cloudflare account**, free plan. Optionally add your domain to Cloudflare (DNS), which makes step 4 one click.
+2. **API token:** Cloudflare dashboard › My Profile › API Tokens › Create Token › "Edit Cloudflare Workers" template. Note your **Account ID** (dashboard sidebar).
+3. **GitHub repository settings › Secrets and variables › Actions:**
+   - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+   - Variable: `SITE_URL` = `https://your.domain`. It goes into canonical links and the sitemap, and becomes the only origin allowed to open `/ws`.
+4. **Domain:** after the first deploy, Workers & Pages › qrdrop › Settings › Domains & Routes › Add Custom Domain. Cloudflare provisions HTTPS automatically.
 
-Prices and free tiers change. Check each provider's current pricing page before choosing.
+## Release flow (GitHub Actions, `.github/workflows/ci.yml`)
 
-### Google Cloud Run
+1. Every push runs **`test`**:
+   - type checks
+   - unit tests: protocol, web, room rules
+   - the Worker over real WebSockets in Cloudflare's local runtime
+   - the two-browser end-to-end suite (Chromium, WebKit, Firefox) against the Worker
+2. On `main`, once tests pass and `SITE_URL` is set, **`deploy`**:
+   - builds the site with `QRDROP_SITE_URL`
+   - runs `wrangler deploy` with `ALLOWED_ORIGINS=$SITE_URL`
+   - runs `scripts/smoke.mjs` against the live site: headers, HTTPS, SEO, the origin lock, and two browsers pairing and transferring both ways
+
+## Deploying by hand
 
 ```bash
-gcloud run deploy qrdrop \
-  --image ghcr.io/<owner>/<repo>:latest \
-  --region us-central1 --allow-unauthenticated \
-  --port 8080 --max-instances 1 --min-instances 0 \
-  --cpu 1 --memory 256Mi --concurrency 1000 --timeout 3600 --session-affinity \
-  --set-env-vars QRDROP_ALLOWED_ORIGINS=https://your.domain,QRDROP_TRUST_PROXY=1,QRDROP_HSTS=1
+pnpm install
+QRDROP_SITE_URL=https://your.domain pnpm build
+cd apps/signal
+pnpm exec wrangler login          # once
+pnpm exec wrangler deploy --var ALLOWED_ORIGINS:https://your.domain
+cd ../.. && pnpm --filter @qrdrop/web smoke https://your.domain
 ```
 
-Then map your domain (Cloud Run › Manage custom domains, or a load balancer). Cloud Run provides HTTPS. If it can't pull from ghcr.io directly, mirror the image to Artifact Registry, or make the ghcr package public.
+## Configuration
 
-## Build locally
-
-```bash
-docker build --build-arg QRDROP_SITE_URL=https://your.domain -t qrdrop .
-docker run -p 8080:8080 qrdrop    # http://localhost:8080
-```
-
-The image is about 6 MB: a 3.7 MB static binary and the 0.5 MB web app on `distroless/static`, running as non-root.
-
-## Configure (environment)
+Set in `apps/signal/wrangler.jsonc`, or per deploy with `--var NAME:value`:
 
 | Variable | Production value | Why |
 | --- | --- | --- |
-| `QRDROP_ALLOWED_ORIGINS` | `https://your.domain` | Only your site may use the signaling server |
-| `QRDROP_TRUST_PROXY` | `1` | Per-IP limits use the real client address from `X-Forwarded-For` |
-| `QRDROP_HSTS` | `1` | Browsers stick to HTTPS |
-| `QRDROP_ICE_SERVERS` | default, or your own STUN | Helps devices find a direct route |
-| `QRDROP_MAX_CONNECTIONS_PER_IP` | `32` (default) | Abuse limit |
-| `QRDROP_ROOMS_PER_IP_PER_MINUTE` | `30` (default) | Abuse limit |
-| `QRDROP_ADDR` | `0.0.0.0:8080` (image default) | Listen address |
-
-Set `QRDROP_TRUST_PROXY=1` only behind a proxy that overwrites `X-Forwarded-For`; otherwise clients could spoof their address.
-
-## Example: Fly.io
-
-```toml
-# fly.toml
-app = "qrdrop"
-primary_region = "syd"
-
-[build]
-
-[env]
-  QRDROP_ALLOWED_ORIGINS = "https://qrdrop.fly.dev"
-  QRDROP_TRUST_PROXY = "1"
-  QRDROP_HSTS = "1"
-
-[http_service]
-  internal_port = 8080
-  force_https = true
-  auto_stop_machines = "off"   # rooms are in memory; keep one machine running
-  min_machines_running = 1
-  [[http_service.checks]]
-    path = "/healthz"
-    interval = "15s"
-    timeout = "2s"
-```
-
-`fly launch --no-deploy`, then `fly deploy`. Use a custom domain with `fly certs add`.
-
-## Check the deploy
-
-`pnpm --filter @qrdrop/web smoke https://your.domain` checks headers, HTTPS, search setup and the origin lock, then pairs two browsers through the live site and sends files both ways. Run it after every deploy.
+| `ALLOWED_ORIGINS` | `https://your.domain` | Only your site may use the pairing server |
+| `ROOM_TTL_MS` | `600000` (default) | QR code lifetime, and the grace period after a disconnect |
+| `ICE_SERVERS` | default, or your own STUN | Helps devices find a direct route |
+| `RATE_LIMITS` | `on` (default) | 30 new codes and 120 connections per address per minute (Cloudflare rate-limiting binding) |
 
 ## Privacy in operation
 
-The privacy page promises the server never logs pairing codes or addresses, and the server doesn't. Keep it that way at the platform level too: don't enable request or access logging for `/ws` or `/r/*` paths, or keep it short-lived.
+- `observability` is off in `wrangler.jsonc`: no request logs.
+- A room's record (two random tokens and connection state) lives only in its Durable Object, and is deleted when the room expires.
+- Keep Workers Logs and Logpush off, or short-lived, to match the privacy page.
 
 ## What's served
 
-- `/` and `/r/<code>`: the app. Pairing links get `X-Robots-Tag: noindex`.
-- `/ws`: signaling. `/api/config`: ICE servers for the browser. `/healthz`: health check.
-- Security headers on every response: strict CSP, `Permissions-Policy` (camera for our own pages only), `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `nosniff`, optional HSTS.
-- Caching: hashed `/assets/*` immutable for a year; everything else `no-cache`. Responses are gzip/brotli compressed.
+- `/`, `/r/<code>`, `/privacy`: the app (`/r/*` falls back to `index.html`, with `X-Robots-Tag: noindex`).
+- `/ws`: pairing. `/ws` opens a new room; `/ws?room=<id>` joins or reconnects. `/api/config`: ICE servers for the browser. `/healthz`: health check.
+- Headers on every static file (`apps/web/public/_headers`) and Worker response:
+  - a strict CSP with `frame-ancestors 'none'`
+  - `Permissions-Policy` (camera for our own pages only)
+  - `Referrer-Policy: no-referrer`, `nosniff`, `X-Frame-Options: DENY`, `COOP`, HSTS
+- Caching: hashed `/assets/*` immutable for a year, everything else revalidated. Cloudflare compresses responses automatically.
 
 ## Not included (by design, ask first)
 
-- **TURN relay.** Without one, networks that block device-to-device traffic (some guest, office or cellular networks) can't connect. The app says so clearly. A TURN server would relay encrypted file data through a server, so it's a product decision.
+- **TURN relay.** Without one, networks that block device-to-device traffic (some guest, office or mobile networks) can't connect. The app says so clearly and suggests the phone's hotspot. A relay would carry encrypted file data through a server and cost bandwidth.

@@ -1,0 +1,20 @@
+# Security and caching headers for every static file (Cloudflare Workers assets).
+# Worker responses (/ws, /api/*, /healthz) set the same policy in apps/signal/src/index.ts.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; worker-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
+  Cross-Origin-Opener-Policy: same-origin
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Strict-Transport-Security: max-age=31536000
+
+# Content-hashed bundles never change: cache for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Pairing links and the picker lab stay out of search results.
+/r/*
+  X-Robots-Tag: noindex, nofollow
+/lab
+  X-Robots-Tag: noindex, nofollow

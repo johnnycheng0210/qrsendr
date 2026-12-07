@@ -15,6 +15,7 @@ export type ServerMessage =
   | { type: "peer-left" }
   | { type: "signal"; data: SignalData }
   | { type: "expired" }
+  | { type: "pong" }
   | { type: "error"; code: string; message: string };
 
 /** Opaque to the server; see peer.ts. */
@@ -27,6 +28,12 @@ export type SignalingIntent = { kind: "create" } | { kind: "join"; roomId: strin
 /** Errors after which reconnecting is pointless. */
 const FATAL_CODES = new Set(["room-not-found", "room-taken", "forbidden", "server-full"]);
 const BACKOFF_MS = [250, 500, 1000, 2000, 4000];
+/**
+ * Keepalive: proxies close WebSockets that carry no traffic for a while (Cloudflare's
+ * is about 100 s). The server answers at the edge without waking the room.
+ */
+const KEEPALIVE_MS = 25_000;
+const PING = '{"type":"ping"}';
 
 export interface RoomCredentials {
   roomId: string;
@@ -48,6 +55,7 @@ export class SignalingClient {
   private token: string | null = null;
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private keepalive: ReturnType<typeof setInterval> | null = null;
   private closed = false;
   private _status: SignalingStatus = "connecting";
   /** True while trying credentials saved by an earlier page load; they may be stale. */
@@ -109,18 +117,30 @@ export class SignalingClient {
   close(): void {
     this.closed = true;
     this.clearRetry();
+    this.stopKeepalive();
     this.ws?.close(1000);
     this.ws = null;
     this.setStatus("closed");
   }
 
+  /**
+   * The server routes each connection to its room by the URL, so the room goes in it:
+   * `?room=<id>` to reconnect or join; none to open a new room.
+   */
+  private urlFor(): string {
+    const room = this.roomId ?? (this.intent.kind === "join" ? this.intent.roomId : null);
+    return room ? `${this.url}?room=${encodeURIComponent(room)}` : this.url;
+  }
+
   private connect(): void {
-    const ws = new WebSocket(this.url);
+    const ws = new WebSocket(this.urlFor());
     this.ws = ws;
     this.setStatus(this.roomId ? "reconnecting" : "connecting");
     ws.onopen = () => {
       this.attempt = 0;
       this.setStatus("open");
+      this.stopKeepalive();
+      this.keepalive = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(PING), KEEPALIVE_MS);
       if (this.roomId && this.token) {
         ws.send(JSON.stringify({ type: "reconnect", roomId: this.roomId, token: this.token }));
       } else {
@@ -139,13 +159,18 @@ export class SignalingClient {
         this.token = message.token;
         this.handlers.onCredentials?.({ roomId: message.roomId, token: message.token });
       }
+      if (message.type === "pong") return;
       if (message.type === "reconnected") this.tryingSaved = false;
       if (message.type === "error" && FATAL_CODES.has(message.code) && this.tryingSaved) {
-        // The saved room is gone (expired, or the server restarted): start over as if fresh.
+        // The saved room is gone (expired, or the server restarted): start over as if fresh,
+        // on a new connection (this one belongs to the old room).
         this.tryingSaved = false;
         this.roomId = this.token = null;
         this.handlers.onCredentials?.(null);
-        this.sendIntent(ws);
+        this.ws = null;
+        ws.onclose = null;
+        ws.close(1000);
+        this.connect();
         return;
       }
       if (message.type === "error" && FATAL_CODES.has(message.code)) {
@@ -161,6 +186,7 @@ export class SignalingClient {
     ws.onclose = () => {
       if (this.ws !== ws || this.closed) return;
       this.ws = null;
+      this.stopKeepalive();
       this.scheduleRetry();
     };
   }
@@ -176,6 +202,11 @@ export class SignalingClient {
       this.retryTimer = null;
       if (!this.closed) this.connect();
     }, delay);
+  }
+
+  private stopKeepalive(): void {
+    if (this.keepalive !== null) clearInterval(this.keepalive);
+    this.keepalive = null;
   }
 
   private clearRetry(): void {

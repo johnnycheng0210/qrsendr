@@ -21,7 +21,7 @@ function seo(): Plugin {
   };
 }
 
-// In development the Rust signaling server runs separately (`pnpm dev:server`, port 8787);
+// In development the Worker runs separately (`pnpm dev:server`: wrangler dev on port 8787);
 // Vite proxies the WebSocket and config endpoint to it so the page stays same-origin.
 const signal = process.env.QRDROP_SIGNAL_URL ?? "http://127.0.0.1:8787";
 

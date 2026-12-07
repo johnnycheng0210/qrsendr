@@ -3,15 +3,17 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.21.0",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "pnpm --filter @qrdrop/web dev",
-    "dev:server": "cargo run -p qrdrop-server",
-    "build": "pnpm -r build && cargo build --release -p qrdrop-server",
+    "dev:server": "pnpm --filter @qrdrop/signal dev",
+    "build": "pnpm --filter @qrdrop/web build",
+    "deploy": "pnpm build && pnpm --filter @qrdrop/signal deploy",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
-    "test:rust": "cargo test",
+    "test": "pnpm build && pnpm -r test",
     "test:e2e": "pnpm --filter @qrdrop/web e2e",
-    "test:all": "pnpm typecheck && pnpm test && cargo test && pnpm test:e2e"
+    "test:all": "pnpm typecheck && pnpm test && pnpm test:e2e"
   }
 }

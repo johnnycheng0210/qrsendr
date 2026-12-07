@@ -1,3 +1,9 @@
 packages:
   - apps/*
   - packages/*
+
+# Packages allowed to run install scripts: Cloudflare's local runtime and its bundler
+# (they fetch their platform binaries).
+allowBuilds:
+  esbuild: true
+  workerd: true

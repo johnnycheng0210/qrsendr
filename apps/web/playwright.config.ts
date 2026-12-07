@@ -22,42 +22,36 @@ export default defineConfig<TestFixtures, WorkerFixtures>({
   ],
   webServer: [
     {
-      // Production build served by the real Rust server, no STUN (everything is local).
-      command: "vite build --logLevel warn && cargo run --release -q -p qrdrop-server",
+      // Production build served by the real Worker in Cloudflare's local runtime (workerd),
+      // with rooms as Durable Objects. No STUN (everything is local); no rate limits
+      // (the suite opens far more codes per minute from one address than any person).
+      command: `vite build --logLevel warn && ${wrangler(PORT, { RATE_LIMITS: "off", ICE_SERVERS: "[]" })}`,
       url: `http://127.0.0.1:${PORT}/healthz`,
       // Always build and serve the current code (a reused server could be stale).
       reuseExistingServer: false,
       timeout: 300_000,
-      env: {
-        VITE_TEST_HOOKS: "1",
-        // The suite creates far more codes per minute from one address than any person.
-        QRDROP_ROOMS_PER_IP_PER_MINUTE: "100000",
-        QRDROP_MAX_CONNECTIONS_PER_IP: "1000",
-        QRDROP_ADDR: `127.0.0.1:${PORT}`,
-        QRDROP_STATIC_DIR: "dist",
-        QRDROP_ICE_SERVERS: "[]",
-        // Keep QR links on loopback (the server would otherwise advertise its LAN IP).
-        QRDROP_PUBLIC_ORIGIN: `http://127.0.0.1:${PORT}`,
-        RUST_LOG: "warn",
-      },
+      env: { VITE_TEST_HOOKS: "1", WRANGLER_SEND_METRICS: "false" },
     },
     {
       // Same build, but QR codes expire after 2 s (for the auto-renew test).
       // Starts once the main server is up, so the site has finished building.
-      command: `sh -c 'until curl -sf http://127.0.0.1:${PORT}/healthz >/dev/null; do sleep 0.3; done; exec cargo run --release -q -p qrdrop-server'`,
+      command: `sh -c 'until curl -sf http://127.0.0.1:${PORT}/healthz >/dev/null; do sleep 0.3; done; exec ${wrangler(PORT + 1, { RATE_LIMITS: "off", ICE_SERVERS: "[]", ROOM_TTL_MS: "2000" })}'`,
       url: `http://127.0.0.1:${PORT + 1}/healthz`,
       reuseExistingServer: false,
       timeout: 300_000,
-      env: {
-        QRDROP_ADDR: `127.0.0.1:${PORT + 1}`,
-        QRDROP_STATIC_DIR: "dist",
-        QRDROP_ICE_SERVERS: "[]",
-        QRDROP_PUBLIC_ORIGIN: `http://127.0.0.1:${PORT + 1}`,
-        QRDROP_ROOM_TTL_SECS: "2",
-        QRDROP_ROOMS_PER_IP_PER_MINUTE: "100000",
-        QRDROP_MAX_CONNECTIONS_PER_IP: "1000",
-        RUST_LOG: "warn",
-      },
+      env: { WRANGLER_SEND_METRICS: "false" },
     },
   ],
 });
+
+/** `wrangler dev` for apps/signal on `port`, with fresh local storage and the given vars. */
+function wrangler(port: number, vars: Record<string, string>): string {
+  const flags = Object.entries(vars).map(([k, v]) => `--var ${k}:${v}`);
+  return [
+    "pnpm -C ../signal exec wrangler dev",
+    `--port ${port} --ip 127.0.0.1 --inspector-port ${port + 1000}`,
+    `--persist-to .wrangler/e2e-${port}-${process.pid}`,
+    "--show-interactive-dev-session=false --log-level error",
+    ...flags,
+  ].join(" ");
+}

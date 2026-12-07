@@ -2,7 +2,11 @@
 
 ## Signaling (WebSocket `/ws`, JSON text frames)
 
-The server only introduces the two devices. It never sees file bytes and doesn't inspect `signal` payloads.
+The server only introduces the two devices. It never sees file bytes and doesn't inspect `signal` payloads. It's a Cloudflare Worker, with one Durable Object per room (`apps/signal`).
+
+**Routing:** a connection belongs to exactly one room, so the room travels in the URL. Cloudflare then sends the socket straight to that room's object:
+- `/ws` opens a **new** room (the Worker picks a fresh random id); the client then sends `create`.
+- `/ws?room=<id>` **joins or reconnects** to room `<id>`; the client then sends `join` or `reconnect` for that same id.
 
 | Direction | Message | Notes |
 | --- | --- | --- |
@@ -15,9 +19,14 @@ The server only introduces the two devices. It never sees file bytes and doesn't
 | server → other | `{"type":"peer-joined"}` / `{"type":"peer-left"}` | The PC (re)offers on `peer-joined` |
 | either ↔ other | `{"type":"signal","data":{…}}` | Relayed verbatim (see below) |
 | server → PC | `{"type":"expired"}` | Unjoined room hit its 10-minute TTL |
-| server → either | `{"type":"error","code","message"}` | `room-not-found`, `room-taken`, `forbidden`, `server-full`, `not-in-room`, `peer-absent`, `bad-message`, `already-in-room` |
+| either → server | `{"type":"ping"}` | Keepalive every 25 s (proxies drop silent WebSockets). Answered `{"type":"pong"}` at the edge without waking the room |
+| server → either | `{"type":"error","code","message"}` | `room-not-found`, `room-taken`, `forbidden`, `rate-limited`, `not-in-room`, `not-host`, `peer-absent`, `bad-message`, `already-in-room` |
 
-Room rules: rooms live in memory only. An unjoined room expires 10 minutes after creation. A paired room lives while either side is connected, and for 10 minutes after the last disconnect, so a transfer can always re-pair. Each connection is limited to 64 KiB frames and about 20 messages/s (burst 100), with pings every 15 s and an idle timeout of 40 s.
+Room rules:
+- An unjoined room expires 10 minutes after creation, and its host is told (`expired`).
+- A paired room lives while either side is connected, and for 10 minutes after the last disconnect, so a transfer can always re-pair. A room's record is deleted when it expires.
+- Each connection is limited to 64 KiB frames and about 20 messages/s (burst 100); a flood closes it.
+- Each address may open 30 new codes and 120 connections a minute.
 
 `signal.data` (between the browsers): `{kind:"offer"|"answer", sid, sdp}`, `{kind:"candidate", sid, candidate}`, `{kind:"restart"}`. `sid` identifies one negotiation, so late candidates from an earlier attempt are dropped. The PC is always the offerer. The phone asks for a fresh offer with `restart`.
 

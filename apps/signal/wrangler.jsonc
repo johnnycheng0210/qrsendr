@@ -1,0 +1,38 @@
+// One Worker serves everything: the built web app (static assets, straight from
+// Cloudflare's edge cache) plus the pairing endpoints. Each pairing room is a
+// Durable Object holding its two WebSockets (hibernating while idle).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "qrdrop",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-15",
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    // /r/<code>, /privacy… are app routes: serve index.html.
+    "not_found_handling": "single-page-application",
+    // Only these reach the Worker; every other request is a static file.
+    "run_worker_first": ["/ws", "/api/*", "/healthz"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // Per-IP abuse limits (Cloudflare's rate-limiting binding; counts are per location).
+  "ratelimits": [
+    { "name": "CREATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
+    { "name": "CONNECT_LIMITER", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "vars": {
+    // How long a QR code lives before anyone scans it (and the grace period after a disconnect).
+    "ROOM_TTL_MS": "600000",
+    // Comma-separated origins allowed to open /ws, e.g. "https://your.domain". Empty: any.
+    "ALLOWED_ORIGINS": "",
+    // RTCIceServer[] as JSON. Empty: one public STUN server.
+    "ICE_SERVERS": "",
+    // "off" only for the test suite (it creates far more codes than any person).
+    "RATE_LIMITS": "on"
+  },
+  // Privacy: no request logs. Nothing about pairings is written anywhere but the room itself.
+  "observability": { "enabled": false }
+}
