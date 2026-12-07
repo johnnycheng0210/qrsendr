@@ -45,7 +45,9 @@ pnpm test                              # unit + Worker integration tests (builds
 pnpm test:e2e                          # two-browser suite against the Worker
 # Temporary public HTTPS link for phone testing:
 QRDROP_SITE_URL=<tunnel url> pnpm build
-pnpm -C apps/signal exec wrangler dev --port 8787 --var ALLOWED_ORIGINS:<tunnel url>
+pnpm -C apps/signal exec wrangler dev --port 8787 --var "ALLOWED_ORIGINS:https://<tunnel host>,http://<tunnel host>"
+#   (wrangler dev's local proxy rewrites the browser's Origin from https:// to http:// for the tunnel
+#    host, so allow both locally. Real Cloudflare doesn't rewrite; production lists only https.)
 ~/.local/opt/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787
 ```
 
