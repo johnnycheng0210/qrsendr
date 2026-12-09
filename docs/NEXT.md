@@ -12,6 +12,11 @@ _Last updated: 2026-12-07. Decisions so far: GitHub noreply email only; everythi
     - A 25-second keepalive ping, answered at the edge.
 - **CI:** `test` runs type checks, unit tests, the Worker over real WebSockets in Cloudflare's local runtime, and the two-browser end-to-end suite against the Worker. `deploy` runs on `main`: `wrangler deploy`, then a smoke test against the live site.
 
+## Live
+
+- **https://qrsendr.johnnycheng0210.workers.dev**: deployed 2026-12-09 by hand (`wrangler deploy`). Live smoke test: 15 passed, 1 skipped (workers.dev can't force HTTPS).
+- Cloudflare account id: `efe69bba6b081bfa06a66dbe89f0f935`. Wrangler on this machine is logged in via OAuth.
+
 ## Next steps, in order
 
 1. **Name: decided, QRsendr** (renamed from QRdrop on 2026-12-07).
