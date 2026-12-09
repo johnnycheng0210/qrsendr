@@ -29,7 +29,8 @@ if (!base?.startsWith("https://") && !(local && base?.startsWith("http://"))) {
 
 let failed = 0;
 const results = [];
-async function check(name, fn, { prodOnly = false, httpsOnly = false } = {}) {
+async function check(name, fn, { prodOnly = false, httpsOnly = false, skipIf = false } = {}) {
+  if (skipIf) return void results.push(["SKIP", name, skipIf]);
   if (prodOnly && dev) return void results.push(["SKIP", name, "production only"]);
   if (httpsOnly && local) return void results.push(["SKIP", name, "needs the real HTTPS front end"]);
   try {
@@ -60,7 +61,8 @@ await check(
     const to = r.headers.get("location") ?? "";
     assert(r.status >= 300 && r.status < 400 && to.startsWith("https://"), `status ${r.status}, location "${to}"`);
   },
-  { prodOnly: true, httpsOnly: true },
+  // *.workers.dev can't force HTTPS (that's a setting on your own domain: "Always Use HTTPS").
+  { prodOnly: true, httpsOnly: true, skipIf: new URL(base).hostname.endsWith(".workers.dev") && "workers.dev can't redirect; use a custom domain" },
 );
 
 const home = await head("/");
